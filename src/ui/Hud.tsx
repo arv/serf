@@ -1680,7 +1680,8 @@ export function Hud(props: {
           display: inline-flex; align-items: center; gap: 7px;
         }
         .hud-toolwants .tw { display: inline-flex; align-items: center; gap: 3px; }
-        .hud-toolwants .tw .num { min-width: 2ch; }
+        /* Left in its slot for the strip's reason: against its icon. */
+        .hud-toolwants .tw .num { min-width: 2ch; text-align: left; }
 
         .hud-nettrouble {
           padding: 8px 18px;
@@ -2903,7 +2904,8 @@ export function Hud(props: {
                 <For each={goodEntries(toolWants())}>
                   {([good, n]) => (
                     <span class="tw">
-                      <GoodIcon good={good} size={12} /> {n}
+                      <GoodIcon good={good} size={12} />{' '}
+                      <span class="num">{n}</span>
                     </span>
                   )}
                 </For>
