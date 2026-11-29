@@ -1157,9 +1157,10 @@ export function rationOf(
  * Whether this post wants its hand at `tick`. Every post does, always, but
  * a field in its winter: fallow under the snow there is nothing to cut,
  * sow or watch, so the farmer goes back to the serf pool for it (systems/
- * staffing.ts) and the post calls him back with the thaw. The spring is
- * his walk home: back on the post before the field is ripe, rather than
- * recruited at the first sheaf against every haul on the board.
+ * staffing.ts), his scythe to the castle, and the post calls both back
+ * with the thaw. The spring is their walk home: back on the post before
+ * the field is ripe, rather than recruited at the first sheaf against
+ * every haul on the board.
  */
 export function postInSeason(def: BuildingDef, tick: number): boolean {
   return (

@@ -810,8 +810,12 @@ describe("unitSnapshots: the farmer's year", () => {
     const {world, farm} = farmAt(FALLOW_FROM * YEAR_TICKS);
     farm.workerId = undefined;
     expect(snapBuilding(world, farm).staffing).toBeUndefined();
+    // ...nor for his scythe, which the castle's card would otherwise count
+    // as a tool the village lacks all winter.
+    expect(snapPlayers(world)[0]!.toolWants).toEqual({});
     world.tick = GROW_FROM * YEAR_TICKS;
     expect(snapBuilding(world, farm).staffing).toBe(StaffingState.needed);
+    expect(snapPlayers(world)[0]!.toolWants).toEqual({[GoodId.scythe]: 1});
   });
 });
 

@@ -104,9 +104,10 @@ pnpm dev
   sheaves a year the farm used to cut all year round, so the bread chain is
   as fed as ever, but the winter eats what went into the castle in the
   summer. While the field sleeps the farmer goes back to the serf pool to
-  haul, and the post calls a hand back at the thaw; the scythe waits on the
-  farm's rack. The farm's card says where the field is in its year and how
-  long it stays there.
+  haul and his scythe goes home to the castle, out of a raid's reach and
+  free for any farm; with the thaw the field asks for a scythe back and
+  then a hand to take it down. The farm's card says where the field is in
+  its year and how long it stays there.
 - **Tech**: build an Abbey and research across Agriculture / Craft / Warfare.
   A study is ordered, not bought: the bill goes on the Abbey and the serfs
   carry it there load by load, and the clock only starts once the last load

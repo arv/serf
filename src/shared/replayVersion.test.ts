@@ -871,9 +871,11 @@ import {REPLAY_VERSION} from './replayVersion';
 // can end on a different tile, a few ticks later (replayVersion.ts).
 // 82 for the field's year: the wheat farm cuts only in the harvest, at a
 // pace that keeps the year's total, and its farmer leaves for the winter.
-// 83 for dearer carts: a sled takes three wood at the Smith, a barrow two.
-const EXPECTED_VERSION = 83;
-const EXPECTED_HASH = '61b62ae29fe6113df387b7c9c3bf3f41';
+// 83 for the scythe wintering in the castle rather than on the farm's
+// rack, and the field asking for it back only with the thaw.
+// 84 for dearer carts: a sled takes three wood at the Smith, a barrow two.
+const EXPECTED_VERSION = 84;
+const EXPECTED_HASH = '868b5cb7106731b61e5b09ff84e1e9ad';
 
 /**
  * Everything a replay's playback depends on, as raw source:
