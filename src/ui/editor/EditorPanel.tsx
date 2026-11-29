@@ -230,7 +230,7 @@ function EditorUi(props: {actions: EditorActions}) {
       <div class="ed-files panel">
         <button
           title="Start a blank map. Unsaved changes are confirmed first"
-          onClick={() => afterDiscard(() => setDialog('new'))}
+          onClick={() => setDialog('new')}
         >
           New…
         </button>
@@ -311,7 +311,7 @@ function EditorUi(props: {actions: EditorActions}) {
       </Show>
 
       <Show when={dialog() === 'new'}>
-        <NewMapDialog actions={props.actions} />
+        <NewMapDialog actions={props.actions} afterDiscard={afterDiscard} />
       </Show>
       <Show when={dialog() === 'open'}>
         <OpenDialog
@@ -336,7 +336,10 @@ function EditorUi(props: {actions: EditorActions}) {
   );
 }
 
-function NewMapDialog(props: {actions: EditorActions}) {
+function NewMapDialog(props: {
+  actions: EditorActions;
+  afterDiscard: (then: () => void) => void;
+}) {
   const [size, setSize] = createSignal(DEFAULT_MAP_SIZE);
   const [players, setPlayers] = createSignal(mapPlayers());
   return (
@@ -375,10 +378,14 @@ function NewMapDialog(props: {actions: EditorActions}) {
         <button onClick={() => setDialog(null)}>Cancel</button>
         <button
           class="primary"
-          onClick={() => {
-            setDialog(null);
-            props.actions.newMap(size(), players());
-          }}
+          // Asked here rather than on New…: this is the press that throws
+          // the changes away, and Cancel beside it still keeps them.
+          onClick={() =>
+            props.afterDiscard(() => {
+              setDialog(null);
+              props.actions.newMap(size(), players());
+            })
+          }
         >
           Create
         </button>
