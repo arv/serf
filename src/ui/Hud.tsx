@@ -1390,8 +1390,14 @@ export function Hud(props: {
         }
         /* A number that changes while you watch it: right-aligned in a
            slot wide enough for its largest value. The digits move, the
-           box doesn't, and nothing downstream of it notices. */
-        #ui .num {
+           box doesn't, and nothing downstream of it notices.
+
+           A default, not a ruling — hence :where(), which takes the id's
+           weight off. As #ui .num it outranked every class-only rule that
+           tried to say otherwise, so the strip's left-aligned digits and
+           the cap after "8/" sat right-aligned all the same, a lone digit
+           standing as far from its own icon as from the next chip's. */
+        :where(#ui) .num {
           display: inline-block;
           text-align: right;
           font-variant-numeric: tabular-nums;
