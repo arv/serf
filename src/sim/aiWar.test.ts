@@ -690,19 +690,6 @@ describe('the yard before the wall', () => {
     expect(brain.warReport().yardFights).toBe(0);
   });
 
-  it('leaves a man walking out of the line to walk', () => {
-    // A plain move under a storm is micro pulling the wounded back: sending
-    // him straight at the storehouse again undoes the step on the beat it
-    // was taken.
-    const {world, brain, army} = readyToStorm(DifficultyId.hard);
-    brain.decide(world);
-    arrive(world, army);
-    army[0]!.task = {t: UnitTaskKind.move};
-    const raze = moves(brain.decide(world)).find(isWall);
-    expect(raze?.unitIds).not.toContain(army[0]!.id);
-    expect(raze?.unitIds.length).toBe(7);
-  });
-
   it('a bandit camp is stormed as it always was', () => {
     const world = village();
     const camp = placeBuiltBuilding(

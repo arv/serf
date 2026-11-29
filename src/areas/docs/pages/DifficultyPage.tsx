@@ -145,8 +145,7 @@ const SKILLS: Row[] = [
     value: (_s, d) => yesNo(d.flanksTowers),
   },
   {
-    label: 'Pulls its wounded out of the line',
-    note: 'And its archers pick off the man nearest to dying.',
+    label: 'Its archers pick off the man nearest to dying',
     value: (_s, d) => yesNo(d.micro),
   },
   {

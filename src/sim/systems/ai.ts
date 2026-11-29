@@ -1,6 +1,6 @@
 import type {Enum} from '../../shared/enum.ts';
 import {inBounds, tileCount, tileIdx, tileX, tileY} from '../../shared/grid.ts';
-import {clamp, exactDist} from '../../shared/math.ts';
+import {exactDist} from '../../shared/math.ts';
 import * as BuildingState from '../buildingStateEnum.ts';
 import {
   addGarrison,
@@ -563,7 +563,6 @@ export const WAR_BEHAVIOR_KEYS: Readonly<Record<WarBehaviorId, string>> = {
   [WarBehaviorIdNs.scoutFlees]: 'scoutFlees',
   [WarBehaviorIdNs.heraldMarch]: 'heraldMarch',
   [WarBehaviorIdNs.focusFire]: 'focusFire',
-  [WarBehaviorIdNs.withdrawWounded]: 'withdrawWounded',
   [WarBehaviorIdNs.wipedMarch]: 'wipedMarch',
   [WarBehaviorIdNs.flankMarch]: 'flankMarch',
   [WarBehaviorIdNs.lastStand]: 'lastStand',
@@ -578,7 +577,6 @@ export const ALL_WAR_BEHAVIORS: readonly WarBehaviorId[] = [
   WarBehaviorIdNs.scoutFlees,
   WarBehaviorIdNs.heraldMarch,
   WarBehaviorIdNs.focusFire,
-  WarBehaviorIdNs.withdrawWounded,
   WarBehaviorIdNs.wipedMarch,
   WarBehaviorIdNs.flankMarch,
   WarBehaviorIdNs.lastStand,
@@ -620,25 +618,8 @@ export const AI_WAR = {
   /** How long a raid stays worth avenging: the grudge names the rival
    * whose force reached our yard most recently inside this window. */
   grudgeFor: 6_000,
-  /**
-   * Micro (Difficulty.micro), such as a brain can do it here. There is
-   * exactly one order that names a target and one that moves people, so
-   * this is focus fire and pulling the wounded out — no more.
-   *
-   * A soldier below this share of his kind's health is pulled out of the
-   * line. Not lower: damage is flat, so he was worth his whole output
-   * until the blow that would have killed him, and pulling him early
-   * spends real damage to save him. Not higher either — combat power goes
-   * roughly with the square of the headcount, so thinning the line is
-   * paid for immediately and the man is only worth something later.
-   */
-  woundedBelow: 0.34,
-  /** How far back a pulled soldier steps. Far enough to leave the
-   * acquire radius that would drag him back in, no further: he is meant to
-   * rejoin the next fight, not walk home. */
-  withdrawStep: 7,
-  /** Bows that must bear on the same man before focus fire is worth an
-   * order. Two already both hit whatever is nearest; the gain starts where
+  /** Micro (Difficulty.micro): bows that must bear on the same man before
+   * focus fire is worth an order. Two already both hit whatever is nearest; the gain starts where
    * the volley would otherwise be spread. */
   focusMin: 3,
   /**
@@ -925,13 +906,13 @@ export class AiBrain {
   readonly #minSighting: number;
   readonly #stanceEval: number;
   readonly #stanceDwell: number;
-  /** Whether this seat micros its soldiers (Difficulty.micro). Gates the
-   * two war behaviours that need it, on top of the lab's own `--war`
-   * ablation, so a tier without micro runs the pre-micro brain exactly. */
+  /** Whether this seat micros its soldiers (Difficulty.micro). Gates
+   * `focusFire` on top of the lab's own `--war` ablation, so a tier
+   * without micro runs the pre-micro brain exactly. */
   readonly #micro: boolean;
   /** Whether this seat learns from a march that was wiped out
    * (Difficulty.remembersWipes, off on easy): gates `wipedMarch` the way
-   * `#micro` gates the two micro verbs. */
+   * `#micro` gates focus fire. */
   readonly #remembersWipes: boolean;
   /** Whether this seat marches around the towers it knows of
    * (Difficulty.flanksTowers): gates `flankMarch` the same way. */
@@ -1073,11 +1054,9 @@ export class AiBrain {
   #outpostDefenses = 0;
   #marchRetreats = 0;
   #scoutFled = 0;
-  /** Micro's fingerprints: men pulled out of a line, and focus orders
-   * given. Same reason every other verb keeps a counter — a behavior that
-   * never fires and one that fires without paying read identically in a
-   * win rate. */
-  #withdrawn = 0;
+  /** Micro's fingerprint: focus orders given. Same reason every other
+   * verb keeps a counter — a behavior that never fires and one that fires
+   * without paying read identically in a win rate. */
   #focused = 0;
   #heralds = 0;
   /**
@@ -1296,7 +1275,6 @@ export class AiBrain {
     scoutFled: number;
     heralds: number;
     stanceSwitches: number;
-    withdrawn: number;
     focused: number;
     wipes: number;
     flanked: number;
@@ -1313,7 +1291,6 @@ export class AiBrain {
       scoutFled: this.#scoutFled,
       heralds: this.#heralds,
       stanceSwitches: this.#stanceSwitches,
-      withdrawn: this.#withdrawn,
       focused: this.#focused,
       wipes: this.#wipes,
       flanked: this.#flanked,
@@ -2095,9 +2072,8 @@ export class AiBrain {
     // because it only speaks when there is no army left to order.
     this.#lastStand(world, mine, commands, baseX, baseY);
     // Micro, last of the reactive verbs and only where the tier grants it:
-    // both read the fight as it stands, so they want every earlier verb's
+    // it reads the fight as it stands, so it wants every earlier verb's
     // orders already on the board.
-    this.#withdrawWounded(world, army, commands, baseX, baseY, spokenFor);
     this.#focusFire(world, army, commands, spokenFor);
     const rallyReady = world.tick - this.#lastRallyTick > s.rallyCooldown;
     const idleFor = world.tick - this.#lastAttackTick;
@@ -3288,80 +3264,6 @@ export class AiBrain {
   }
 
   /**
-   * A raided outpost calls its defenders. The homeGuard already answers
-   * for the castle; this is for the buildings past its reach — the gold
-   * mine in the middle of the map most of all — which used to burn while
-   * the army stood in the yard watching. One call per emergency
-   * (AI_WAR.outpostCooldown), never during a march, and never the last
-   * men at home.
-   */
-  /**
-   * Pull the wounded out of the line — the cheaper half of micro, and the
-   * half this sim pays best for.
-   *
-   * `strikeUnit` reads the attacker's PRINTED damage and never his
-   * remaining health, and nothing heals a soldier. So a man at a sliver
-   * was contributing everything a fresh man contributes right up to the
-   * blow that ends him, and a man pulled out keeps that for the next
-   * fight. What it costs is the line he leaves, immediately — which is why
-   * the threshold sits low (AI_WAR.woundedBelow) and why this is measured
-   * rather than assumed.
-   *
-   * A plain move order is the disengage: combatSystem drops the target of
-   * anything on one before it looks at targets at all.
-   */
-  #withdrawWounded(
-    world: World,
-    army: Unit[],
-    commands: SimCommand[],
-    baseX: number,
-    baseY: number,
-    spokenFor: Set<EntityId>,
-  ): void {
-    if (!this.#micro || !this.#warOn(WarBehaviorIdNs.withdrawWounded)) return;
-    const hurt: EntityId[] = [];
-    for (const u of army) {
-      if (spokenFor.has(u.id)) continue;
-      // Only men actually in a fight: a unit with no target is not losing
-      // blood this beat, and ordering it about would only break whatever
-      // the rest of the brain had planned for it.
-      if (u.targetId === undefined) continue;
-      if (u.hp >= UNIT_DEFS[u.kind].hp * AI_WAR.woundedBelow) continue;
-      hurt.push(u.id);
-    }
-    if (hurt.length === 0) return;
-    // Never the whole line: a squad that all steps back at once has not
-    // withdrawn its wounded, it has fled, and the fight it leaves is one
-    // the survivors were still winning.
-    if (hurt.length * 2 > army.length) return;
-    for (const id of hurt) spokenFor.add(id);
-    // One step toward home, not home itself. The step is what leaves the
-    // acquire radius; the walk home would take him out of the war.
-    const first = world.units.get(hurt[0]!);
-    if (!first) return;
-    const dx = baseX - first.x;
-    const dy = baseY - first.y;
-    const len = Math.max(1, exactDist(dx, dy));
-    commands.push({
-      kind: CommandKind.moveUnits,
-      unitIds: hurt,
-      // Clamped: a step back from a fight near an edge would otherwise
-      // name ground the map does not have.
-      x: clamp(
-        Math.round(first.x + (dx / len) * AI_WAR.withdrawStep),
-        0,
-        world.map.size - 1,
-      ),
-      y: clamp(
-        Math.round(first.y + (dy / len) * AI_WAR.withdrawStep),
-        0,
-        world.map.size - 1,
-      ),
-    });
-    this.#withdrawn += hurt.length;
-  }
-
-  /**
    * Focus fire — archers only, on the enemy nearest to dying that they can
    * already hit, and never a step taken for it.
    *
@@ -3445,6 +3347,14 @@ export class AiBrain {
     this.#focused++;
   }
 
+  /**
+   * A raided outpost calls its defenders. The homeGuard already answers
+   * for the castle; this is for the buildings past its reach — the gold
+   * mine in the middle of the map most of all — which used to burn while
+   * the army stood in the yard watching. One call per emergency
+   * (AI_WAR.outpostCooldown), never during a march, and never the last
+   * men at home.
+   */
   #defendOutposts(
     world: World,
     mine: readonly Building[],
@@ -3804,11 +3714,7 @@ export class AiBrain {
    *
    * Only those whose orders disagree with the yard are re-ordered — a
    * fresh order on a man already doing the right thing re-plans his walk
-   * and drops his swing. And never a man on a plain move: under this march
-   * that is micro stepping a wounded man out of the line
-   * (`#withdrawWounded`), and sending him at the wall again undoes the
-   * step on the beat it was taken. He goes idle a step later and is
-   * picked up then. Men still walking in are left to the attack-move: an
+   * and drops his swing. Men still walking in are left to the attack-move: an
    * assault ordered from across the valley is the walk under the arrows
    * this verb exists to stop.
    */
@@ -3831,7 +3737,6 @@ export class AiBrain {
     const free = column.filter(
       u =>
         !(u.task.t === UnitTaskKind.raid && u.task.buildingId === target.id) &&
-        u.task.t !== UnitTaskKind.move &&
         Math.abs(u.x - cx) + Math.abs(u.y - cy) <= DEFENDER_RADIUS,
     );
     if (free.length === 0) return;

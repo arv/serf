@@ -175,23 +175,16 @@ export interface Difficulty {
    */
   minSighting: number;
   /**
-   * Whether the seat micros its soldiers: focus fire, and pulling the
-   * wounded out of the line (warBehaviorIdEnum `focusFire`,
-   * `withdrawWounded`).
+   * Whether the seat micros its archers: focus fire on the enemy nearest
+   * to dying that enough bows can already reach (warBehaviorIdEnum
+   * `focusFire`).
    *
-   * A capability rather than a magnitude, and the only one in this table —
-   * everything else here scales something every tier already does. It sits
-   * outside the header's "hard may only sharpen" rule for the same reason
-   * the war behaviours sit outside a playbook: micro is brain competence,
-   * not a lord's character. No playbook expresses an opinion about pulling
-   * a bleeding man out of a fight, so granting it to `hard` flattens
-   * nobody — where granting `hard` a sortie the Abbot refuses would.
-   *
-   * Worth more here than in most games of this shape, because damage is
-   * flat: `strikeUnit` reads the attacker's printed damage, never its
-   * remaining health, and nothing heals. So a soldier pulled out at a
-   * sliver was contributing his full output right up to the moment he
-   * would have died, and he is still worth that in the next fight.
+   * A capability rather than a magnitude. It sits outside the header's
+   * "hard may only sharpen" rule for the same reason the war behaviours sit
+   * outside a playbook: micro is brain competence, not a lord's character.
+   * No playbook expresses an opinion about which man its archers shoot, so
+   * granting it to `hard` flattens nobody — where granting `hard` a sortie
+   * the Abbot refuses would.
    *
    * Measured, and the first version was NEGATIVE: focusing the whole
    * squad, melee included, scored 57.7% against `normal` where no micro
@@ -199,18 +192,24 @@ export interface Difficulty {
    * swinging at the man in front of him, told to attack somebody else,
    * leaves that fight to walk; the verb bought a hole in the line and
    * spent the damage it meant to concentrate. Restricted to archers
-   * choosing among what they can already hit, it reads 59.6%
+   * choosing among what they can already hit, it read 59.6%
    * [54.5, 64.5]: no longer a cost, and indistinguishable from leaving it
-   * off. Against `easy` the lost-valley count went from two in 192 pairs
-   * to zero — but that is two events, and the win rate on the same
-   * pairing moved by one duel in 384, so it is not evidence of a gain and
-   * is not offered as one.
+   * off.
    *
-   * So this is kept for legibility, under the rule warBehaviorIdEnum
-   * states for its own verbs: a payoff that is drama rather than win rate
-   * still owes proof that it does not COST a rate. The first cut failed
-   * that; this one pays it. The two verbs have only ever been measured
-   * together — `setWarBehaviors` is the seam for telling them apart.
+   * It had a second half, and the second half was the cost. Pulling a man
+   * below a third of his health a step out of the line (`withdrawWounded`,
+   * id 8, now retired) rode the same flag, and the two had only ever been
+   * measured together. Measured apart, on the build that brought in
+   * `clearsYard`, `hard` against `normal` read 269/459, 58.6% [54.0, 63.0]
+   * with the pull and 306/465, 65.8% [61.4, 70.0] without it — both 24-seed
+   * ranges, up on both (paired, 36 duels to 13 and 26 to 12). The case for
+   * it was that damage is flat and nothing heals, so a man saved at a
+   * sliver is worth his whole output in the next fight. The trouble was
+   * the step: seven tiles leaves him inside the six-to-eight-tile acquire
+   * radius of whoever he was fighting, so he went idle, re-acquired and
+   * walked straight back in to be pulled again — twenty to fifty pulls a
+   * match on the timelines that found it. It spent his swings and saved
+   * nobody, and it is gone.
    */
   micro: boolean;
   /**

@@ -22,8 +22,10 @@ export const heraldMarch = 6 as const;
 export type heraldMarch = typeof heraldMarch;
 export const focusFire = 7 as const;
 export type focusFire = typeof focusFire;
-export const withdrawWounded = 8 as const;
-export type withdrawWounded = typeof withdrawWounded;
+// 8 was withdrawWounded, micro's other half: pulling a man below a third
+// of his health a step out of the line. Removed when it was measured on
+// its own and cost `hard` seven points against `normal` (defs/difficulty.ts
+// Difficulty.micro). Not reused, so an old lab trace still reads.
 export const wipedMarch = 9 as const;
 export type wipedMarch = typeof wipedMarch;
 export const flankMarch = 10 as const;

@@ -879,8 +879,11 @@ import {REPLAY_VERSION} from './replayVersion';
 // yard. Brain and tier-table work, which playback never runs — the logged
 // orders re-run as they were given. Both files are under src/sim, so the
 // hash moved anyway.
+// Still 83 after `withdrawWounded` was retired (systems/ai.ts,
+// warBehaviorIdEnum 8): a hard seat no longer steps its wounded out of the
+// line. Brain work again, which playback never runs.
 const EXPECTED_VERSION = 83;
-const EXPECTED_HASH = 'e59afd173e5833e3ba6736505eb5267d';
+const EXPECTED_HASH = '6e3d8cd8fb308ebbbfb7e21b96724266';
 
 /**
  * Everything a replay's playback depends on, as raw source:
