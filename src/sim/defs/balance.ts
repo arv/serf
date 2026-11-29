@@ -510,9 +510,9 @@ export const SLED_STOCK = 3;
  * The rest of the year's cart: a wheelbarrow takes BARROW_LOAD of one good
  * in a walk, the way a sled takes SLED_LOAD, from the end of the thaw to
  * the first hard frost — the three quarters of the year with no snow on
- * the ground. Cheaper than a sled (one wood) and half the load. Kept,
- * lent, fetched and brought back exactly as the sleds are, from the same
- * castle. BARROW_STOCK is the AI's, as SLED_STOCK is.
+ * the ground. Cheaper than a sled (two wood to its three) and half the
+ * load. Kept, lent, fetched and brought back exactly as the sleds are,
+ * from the same castle. BARROW_STOCK is the AI's, as SLED_STOCK is.
  */
 export const BARROW_LOAD = 2;
 export const BARROW_STOCK = 3;

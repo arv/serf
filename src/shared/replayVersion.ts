@@ -20,6 +20,13 @@
  * directly.
  */
 /**
+ * 83: carts cost more at the Smith — a sled three wood (was two), a
+ * wheelbarrow two (was one). Every cart forged takes a wood more off the
+ * shelf, so every village that orders one builds, hires and hauls on
+ * different ticks after it, and old logs stop playing.
+ *
+ * 82's note follows.
+ *
  * 82: the wheat farm keeps the seasons (farmSeasonAt in defs/balance.ts).
  * It cuts wheat only through the harvest, the first 60% of the year, and
  * cuts it at a sheaf every six seconds rather than ten so the year's total
@@ -1506,4 +1513,4 @@
  * runaway-search cap (sim/path.ts, #93) and `unbindWorker` resetting the
  * freed hand to idle (#94).
  */
-export const REPLAY_VERSION = 82;
+export const REPLAY_VERSION = 83;

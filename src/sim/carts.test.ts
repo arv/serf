@@ -202,7 +202,7 @@ describe('sleds', () => {
     );
     expect(index).toBeGreaterThanOrEqual(0);
     const recipe = def.recipeOptions![index]!.recipe;
-    expect(recipe.inputs).toEqual({[GoodId.wood]: 2});
+    expect(recipe.inputs).toEqual({[GoodId.wood]: 3});
     expect(def.recipeOptions![index]!.requiresTech).toBeUndefined();
   });
 
@@ -424,7 +424,7 @@ describe('wheelbarrows', () => {
     expect(woodLoads(world)).toEqual([1, 1, 1, 1, 1, 1]);
   });
 
-  it('are forged at the Smith from one wood, cheaper than a sled, and only when ordered', () => {
+  it('are forged at the Smith from two wood, cheaper than a sled, and only when ordered', () => {
     const world = bareWorld();
     addStorehouse(world, 30, 30, {});
     const smith = placeBuiltBuilding(
@@ -441,7 +441,7 @@ describe('wheelbarrows', () => {
       o => (o.recipe.outputs[GoodId.wheelbarrow] ?? 0) > 0,
     )!;
     const sled = options.find(o => (o.recipe.outputs[GoodId.sled] ?? 0) > 0)!;
-    expect(barrow.recipe.inputs).toEqual({[GoodId.wood]: 1});
+    expect(barrow.recipe.inputs).toEqual({[GoodId.wood]: 2});
     expect(barrow.requiresTech).toBeUndefined();
     expect(barrow.recipe.inputs[GoodId.wood]!).toBeLessThan(
       sled.recipe.inputs[GoodId.wood]!,
