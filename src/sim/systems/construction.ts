@@ -31,8 +31,9 @@ import {consumePostTool} from './production.ts';
  *
  * The hammer is a precondition rather than a share of the bill. It is a
  * loan, not a cost — borrowed at placement and handed back at completion
- * (placeSite, and the return below) — so it is the builder's tool, not part
- * of what the building is made of, and no frame rises without one.
+ * (placeSite, and the return below), or when the site is halted
+ * (emptyHaltedPosts) — so it is the builder's tool, not part of what the
+ * building is made of, and no frame rises without one.
  *
  * Completion still needs the whole bill: a paid share of 1 is the only thing
  * that lifts the cap to `buildTicks`. Nothing is bought cheaper this way,

@@ -21,6 +21,7 @@ import {builderHasWork} from './construction.ts';
 import {bindWorker, consumePostTool, unbindWorker} from './production.ts';
 import {evictGarrison, releaseSpentTrainingHolds} from './training.ts';
 
+type GoodId = Enum<typeof GoodId>;
 type UnitTypeId = Enum<typeof UnitTypeId>;
 
 const REQUEST_INTERVAL = 25; // ticks between recruitment sweeps
@@ -96,7 +97,7 @@ function releaseIdlePosts(world: World): void {
 
 /**
  * Halted means empty, on every beat and not only on the tick the order was
- * given. Two things a halted post gives up:
+ * given. Three things a halted building gives up:
  *
  * - a tower's roof. The command evicts as it lands, so nothing in a running
  *   match makes a halted tower with men on it — but a *save* does: a file
@@ -121,9 +122,15 @@ function releaseIdlePosts(world: World): void {
  *   halted frame neither rises nor calls for a builder, so that axe waited
  *   for nobody. A site's shelf is a shelf like a post's: evacuation and
  *   the supply search read it (logistics.ts), and starting the site again
- *   orders the tool through the site's own demand. The borrowed hammer
- *   beside it is not touched: it is a loan the frame keeps until it is
- *   topped out or lost (constructionSystem, deliver).
+ *   orders the tool through the site's own demand.
+ * - a site's borrowed hammer. The seat's hammers are what cap how many
+ *   frames rise at once (placeSite), and a halted frame raises nothing, so
+ *   one that kept its hammer held a place in that cap for as long as it
+ *   stood halted. Halting is the lever for "give me the hands back,
+ *   something else must get built", and it gave back the hands and not the
+ *   hammer. Now the hammer goes onto the shelf and back on the frame's bill:
+ *   it leaves the way the tool does, and starting the site again borrows
+ *   one with the rest of what it still owes.
  *
  * Cheap enough to be worth having as a rule rather than a migration: it is
  * a field test on the halted buildings, and it makes "halted post, empty
@@ -137,12 +144,24 @@ function emptyHaltedPosts(world: World): void {
     if (b.garrison && buildingDef(b.type).garrison)
       evictGarrison(world, b, b.garrison);
     const tool = TOOL_OF[b.type];
-    if (tool === undefined) continue;
-    const racked = b.inputs[tool] ?? 0;
-    if (racked <= 0) continue;
-    b.inputs[tool] = 0;
-    b.stock[tool] = (b.stock[tool] ?? 0) + racked;
+    if (tool !== undefined) shelveRacked(b, tool);
+    if (b.state === BuildingState.site && b.siteNeeds) {
+      const lent = shelveRacked(b, GoodId.hammer);
+      if (lent > 0)
+        b.siteNeeds[GoodId.hammer] = (b.siteNeeds[GoodId.hammer] ?? 0) + lent;
+    }
   }
+}
+
+/** Move what hangs on the rack to the shelf, which evacuation and the
+ * supply search read; how many moved. */
+function shelveRacked(b: Building, good: GoodId): number {
+  const racked = b.inputs[good] ?? 0;
+  if (racked > 0) {
+    b.inputs[good] = 0;
+    b.stock[good] = (b.stock[good] ?? 0) + racked;
+  }
+  return racked;
 }
 
 function liveWorker(world: World, b: Building): Unit | undefined {

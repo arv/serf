@@ -351,8 +351,9 @@ function walkDemands(
     if (b.siteNeeds && !b.paused)
       walkSiteDemands(world, b, b.siteNeeds, demands);
     // Nothing a site is paid with or makes lands on its shelf, but the
-    // tool off a halted site's rack does (emptyHaltedPosts, staffing.ts),
-    // and it rides home from there like a halted post's.
+    // post's tool and the borrowed hammer off a halted site's rack do
+    // (emptyHaltedPosts, staffing.ts), and ride home from there like a
+    // halted post's tool.
     walkEvacuation(world, b, def, demands, storehouseOf);
     return;
   }
@@ -651,9 +652,10 @@ function nearestSupply(
   let best: Building | undefined;
   let bestDist = Infinity;
   for (const b of world.buildings.values()) {
-    // Sites too: a halted one's shelf holds the tool off its rack
-    // (emptyHaltedPosts, staffing.ts), free to the nearest open post as a
-    // halted post's is. Nothing else ever lands on a site's shelf.
+    // Sites too: a halted one's shelf holds the tool and hammer off its
+    // rack (emptyHaltedPosts, staffing.ts), free to the nearest post or
+    // frame that wants them, as a halted post's tool is. Nothing else ever
+    // lands on a site's shelf.
     if (b.dead || b.id === sink.id || b.owner !== sink.owner) continue;
     if (availableOut(b, good) <= 0) continue;
     const bc = centerOf(b);
@@ -1052,7 +1054,10 @@ function deliveryTargetFor(
   for (const b of world.buildings.values()) {
     if (b.dead || b.owner !== owner || b === home) continue;
     if (b.state === BuildingState.site) {
-      if ((b.siteNeeds?.[good] ?? 0) > (b.inbound[good] ?? 0)) return b;
+      // Not a halted one: it calls for nothing (walkDemands), and a hammer
+      // set down there would only go straight back out (emptyHaltedPosts).
+      if (!b.paused && (b.siteNeeds?.[good] ?? 0) > (b.inbound[good] ?? 0))
+        return b;
       continue;
     }
     if ((b.repairNeeds?.[good] ?? 0) > (b.inbound[good] ?? 0)) return b;
@@ -1901,8 +1906,9 @@ function deliver(world: World, to: Building, good: GoodId): void {
     }
     if (good === GoodId.hammer) {
       // Borrowed, not consumed: the hammer survives in the site's hands
-      // and goes back on the shelf at completion. Losing the site is the
-      // only way to lose it.
+      // and goes back on the shelf at completion — or when the site is
+      // halted, which puts it back on the bill (emptyHaltedPosts). Losing
+      // the site is the only way to lose it.
       to.inputs[GoodId.hammer] = (to.inputs[GoodId.hammer] ?? 0) + 1;
       return;
     }

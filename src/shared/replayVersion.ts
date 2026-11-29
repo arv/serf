@@ -20,6 +20,19 @@
  * directly.
  */
 /**
+ * 85: a halted site gives back its borrowed hammer (emptyHaltedPosts in
+ * systems/staffing.ts). The hammer was a loan the frame kept until it
+ * topped out, halted or not, so a halted frame held a place in the cap
+ * the seat's hammers put on how many frames rise at once. Now the sweep
+ * puts it on the site's shelf and back on its bill: it goes to the next
+ * frame or home, and starting the site again borrows one with the rest of
+ * what it owes. A halted site is also no longer where a hauler re-homing a
+ * load sets it down (deliveryTargetFor in systems/logistics.ts), as it
+ * already called for nothing. The AI never halts a site, so only a log
+ * that halted one stops playing.
+ *
+ * 84's note follows.
+ *
  * 84: a halted site holds no tool on its rack either (emptyHaltedPosts in
  * systems/staffing.ts). A site pre-orders its post's tool while the walls
  * rise, and one halted with that tool on its rack kept it for as long as
@@ -1530,4 +1543,4 @@
  * runaway-search cap (sim/path.ts, #93) and `unbindWorker` resetting the
  * freed hand to idle (#94).
  */
-export const REPLAY_VERSION = 84;
+export const REPLAY_VERSION = 85;

@@ -875,8 +875,10 @@ import {REPLAY_VERSION} from './replayVersion';
 // the shelf and home when the post is halted (replayVersion.ts).
 // 84 for a halted site's rack: the post tool a site pre-ordered goes the
 // same way, and a site's shelf is read by evacuation and supply.
-const EXPECTED_VERSION = 84;
-const EXPECTED_HASH = '71cd5e490d5c43ef2fa1fd3c1577c35b';
+// 85 for a halted site's hammer: it goes back on the shelf and the bill,
+// and a halted site takes no re-homed load.
+const EXPECTED_VERSION = 85;
+const EXPECTED_HASH = 'd6e501b202fb411b69ea9eeb8ca4f817';
 
 /**
  * Everything a replay's playback depends on, as raw source:
