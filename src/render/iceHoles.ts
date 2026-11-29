@@ -23,12 +23,17 @@ import {iceOver, type WaterMesh} from './waterMesh';
 /**
  * Where the line meets the water, from the feet of a man standing in
  * Fishing_Idle, in his own frame: this far ahead, and this far to his
- * right (the rod is in his right fist). Measured in a match — the hook's
- * plumb point against the man's root, over a run of frames on two maps:
- * 0.70 ahead, 0.20 right, steady to a hundredth.
+ * right (the rod is in his right fist, aimed out in front of him —
+ * characters.ts ROD_AIM). The hook's plumb point against the man's root
+ * over the whole clip, read off the angler page (tools/modelLab/_angler.ts,
+ * `lineFootAhead` / `lineFootRight`): 0.69 to 0.71 ahead, 0.03 right.
+ *
+ * Fishing_Idle and no other clip. The walk he carries the rod out on holds
+ * it 0.20 to his right — the number this once wore, which cut the hole a
+ * hand's width to the side of a line that then hung past its rim.
  */
 export const LINE_AHEAD = 0.7;
-export const LINE_RIGHT = 0.2;
+export const LINE_RIGHT = 0.03;
 
 /** How hard the ice under the line has to be before it wants a hole. Half
  * set is when it stops reading as water (waterMesh.ts). */
@@ -39,10 +44,10 @@ export const HOLE_ICE = 0.5;
 export const DRILL_SECONDS = 5;
 
 /** How far short of the deck's tip he stands to drill — toes on the
- * planks, the auger over the edge — and how far right of the deck's middle,
- * toward where the line falls, so the auger stands nearer upright. */
+ * planks, the auger over the edge. Across the deck he stands with the
+ * auger's top square behind the hole (LINE_RIGHT less KNOB_RIGHT), so the
+ * shaft leans out over the water and not off to one side. */
 const TOE = 0.06;
-const DRILL_RIGHT = 0.1;
 
 /**
  * The auger's top, from his feet as he stands to drill: ahead, to his
@@ -123,8 +128,9 @@ class Hole implements IceHole {
     const rz = fx;
     this.x = x;
     this.z = z;
-    this.standX = pier.spotX + fx * (PIER_SPOT_BACK - TOE) + rx * DRILL_RIGHT;
-    this.standZ = pier.spotZ + fz * (PIER_SPOT_BACK - TOE) + rz * DRILL_RIGHT;
+    const across = LINE_RIGHT - KNOB_RIGHT;
+    this.standX = pier.spotX + fx * (PIER_SPOT_BACK - TOE) + rx * across;
+    this.standZ = pier.spotZ + fz * (PIER_SPOT_BACK - TOE) + rz * across;
 
     this.shavings = new THREE.Mesh(parts.shavingsGeo, parts.snow);
     this.shavings.position.y = HOLE_LIFT * 0.6;
