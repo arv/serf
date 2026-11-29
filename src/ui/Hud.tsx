@@ -1272,8 +1272,10 @@ export function Hud(props: {
         />
       ))}
     >
-      <PopIcon /> <span class="num">{population().pop}</span>/
-      <span class="num cap">{population().cap}</span>
+      <span class="heads">
+        <PopIcon /> <span class="num">{population().pop}</span>
+      </span>
+      /<span class="num">{population().cap}</span>
     </span>
   );
   /** The ledger chip: the rest of the goods live behind it. A button
@@ -1390,8 +1392,14 @@ export function Hud(props: {
         }
         /* A number that changes while you watch it: right-aligned in a
            slot wide enough for its largest value. The digits move, the
-           box doesn't, and nothing downstream of it notices. */
-        #ui .num {
+           box doesn't, and nothing downstream of it notices.
+
+           A default, not a ruling — hence :where(), which takes the id's
+           weight off. As #ui .num it outranked every class-only rule that
+           tried to say otherwise, so the strip's left-aligned digits and
+           the cap after "8/" sat right-aligned all the same, a lone digit
+           standing as far from its own icon as from the next chip's. */
+        :where(#ui) .num {
           display: inline-block;
           text-align: right;
           font-variant-numeric: tabular-nums;
@@ -1599,7 +1607,10 @@ export function Hud(props: {
           padding: 5px 8px; border-radius: 12px;
         }
         .hud-resources span.res {
-          display: inline-flex; align-items: center; gap: 3px;
+          /* The gap and the count's slot, named because population
+             builds its own slot out of both (see .heads). */
+          --res-gap: 3px; --res-slot: 3ch;
+          display: inline-flex; align-items: center; gap: var(--res-gap);
           padding: 3px 9px; border-radius: 8px;
           font-size: 13.5px; font-weight: 500; color: #e9e6dd;
           opacity: 0.35;
@@ -1622,7 +1633,7 @@ export function Hud(props: {
            rather than as one chip. Growing rightward into the slot's
            own slack moves nothing downstream — the box is what holds
            the strip still, not which end the digits start from. */
-        .hud-resources span.res .num { min-width: 3ch; text-align: left; }
+        .hud-resources span.res .num { min-width: var(--res-slot); text-align: left; }
         .hud-resources span.res:hover { background: rgba(255, 255, 255, 0.06); }
         .hud-resources span.res.has { opacity: 1; }
         /* Heads and beds. Ruled off from the goods because it is not one —
@@ -1632,13 +1643,20 @@ export function Hud(props: {
           border-left: 1px solid rgba(255, 255, 255, 0.14);
           color: #c8c4b5;
         }
-        /* Heads keep the right-aligned slot the goods just gave up: this
-           one is "8/10", and the head count growing a digit must push
-           into its own slack rather than shove the slash sideways. */
-        .hud-resources span.res.pop .num { min-width: 3ch; text-align: right; }
-        /* The cap is the right-hand half of "8/10": left-aligned so the
-           slash stays put between two slots that each grow outward. */
-        .hud-resources span.res.pop .num.cap { text-align: left; }
+        /* "8/10". The cap takes a goods slot, digits at its left, so the
+           slash ends where the cap begins. The head count can't do the
+           same — growing a digit, it would shove the slash — so its slot
+           opens before its icon instead: the icon and the count are
+           packed to the right of a box sized for icon, gap and a full
+           slot. The count still grows leftward into slack, and the icon
+           rides along against it rather than standing two blanks off, as
+           it did when the slack sat between them. 14px is PopIcon's. */
+        .hud-resources span.res.pop .heads {
+          display: inline-flex; align-items: center; justify-content: flex-end;
+          gap: var(--res-gap);
+          min-width: calc(14px + var(--res-gap) + var(--res-slot));
+        }
+        .hud-resources span.res.pop .heads .num { min-width: 0; }
         .hud-resources span.res.pop.full { color: #e5c469; }
         /* The ledger chip is a real button wearing the chip's clothes:
            #ui button's own box is reset so it sits flush in the row. */
@@ -1674,7 +1692,8 @@ export function Hud(props: {
           display: inline-flex; align-items: center; gap: 7px;
         }
         .hud-toolwants .tw { display: inline-flex; align-items: center; gap: 3px; }
-        .hud-toolwants .tw .num { min-width: 2ch; }
+        /* Left in its slot for the strip's reason: against its icon. */
+        .hud-toolwants .tw .num { min-width: 2ch; text-align: left; }
 
         .hud-nettrouble {
           padding: 8px 18px;
@@ -2469,9 +2488,10 @@ export function Hud(props: {
           /* The goods strip is read at a glance and never touched, so
              it is the one thing that can afford to be small. */
           .hud-resources > .strip { padding: 3px 6px; }
-          .hud-resources span.res { padding: 2px 7px; font-size: 12.5px; gap: 2px; }
-          .hud-resources span.res .num,
-          .hud-resources span.res.pop .num { min-width: 2.5ch; }
+          .hud-resources span.res {
+            padding: 2px 7px; font-size: 12.5px;
+            --res-gap: 2px; --res-slot: 2.5ch;
+          }
           #ui .hud-speed button.icon { width: 42px; height: 38px; }
           #ui .hud-speed button { min-height: 38px; }
 
@@ -2897,7 +2917,8 @@ export function Hud(props: {
                 <For each={goodEntries(toolWants())}>
                   {([good, n]) => (
                     <span class="tw">
-                      <GoodIcon good={good} size={12} /> {n}
+                      <GoodIcon good={good} size={12} />{' '}
+                      <span class="num">{n}</span>
                     </span>
                   )}
                 </For>
