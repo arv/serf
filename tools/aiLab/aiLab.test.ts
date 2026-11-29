@@ -812,6 +812,7 @@ describe('the fingerprints', () => {
     wipes: 0,
     flanked: 0,
     lastStands: 0,
+    yardFights: 0,
     ...over,
   });
 

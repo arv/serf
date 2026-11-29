@@ -242,6 +242,19 @@ export interface Difficulty {
    */
   flanksTowers: boolean;
   /**
+   * Whether the seat clears a castle's yard before it burns the storehouse
+   * (warBehaviorIdEnum `clearYard`): the march attack-moves to the
+   * doorstep the garrison stands on, fights whoever holds that ground, and
+   * turns on the storehouse only once nobody does.
+   *
+   * A capability like `micro` and `flanksTowers`, outside the header's
+   * rule for the same reason — no playbook has an opinion about swinging
+   * at a wall while the garrison cuts you down — and `hard` alone. It is
+   * the one capability in this table that measured as an edge rather than
+   * as legibility: see the header.
+   */
+  clearsYard: boolean;
+  /**
    * Percent of the stance engine's clocks (AI_STANCE.evalPeriod and
    * `dwell`) — how often a seat re-reads which mood it should be in, and
    * how long it must hold one before it may change again.
@@ -469,6 +482,7 @@ export const DIFFICULTIES: Record<DifficultyId, Difficulty> = {
     micro: false,
     remembersWipes: false,
     flanksTowers: false,
+    clearsYard: false,
     // A muster this village cannot reach: fourteen soldiers on a thirty-bed
     // cap that also has to staff every post. So an easy seat never leaves
     // its opening for the stance that goes and takes a castle — it defends,
@@ -524,6 +538,7 @@ export const DIFFICULTIES: Record<DifficultyId, Difficulty> = {
     micro: false,
     remembersWipes: true,
     flanksTowers: false,
+    clearsYard: false,
     spearsOnly: false,
     decisionIntervalPct: 100,
     serfTarget: 0,
@@ -562,6 +577,7 @@ export const DIFFICULTIES: Record<DifficultyId, Difficulty> = {
     micro: true,
     remembersWipes: true,
     flanksTowers: true,
+    clearsYard: true,
     foundAfterArmy: null,
     spearsOnly: false,
     decisionIntervalPct: 100,

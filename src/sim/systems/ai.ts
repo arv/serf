@@ -567,6 +567,7 @@ export const WAR_BEHAVIOR_KEYS: Readonly<Record<WarBehaviorId, string>> = {
   [WarBehaviorIdNs.wipedMarch]: 'wipedMarch',
   [WarBehaviorIdNs.flankMarch]: 'flankMarch',
   [WarBehaviorIdNs.lastStand]: 'lastStand',
+  [WarBehaviorIdNs.clearYard]: 'clearYard',
 };
 
 export const ALL_WAR_BEHAVIORS: readonly WarBehaviorId[] = [
@@ -581,6 +582,7 @@ export const ALL_WAR_BEHAVIORS: readonly WarBehaviorId[] = [
   WarBehaviorIdNs.wipedMarch,
   WarBehaviorIdNs.flankMarch,
   WarBehaviorIdNs.lastStand,
+  WarBehaviorIdNs.clearYard,
 ];
 
 const WAR_BEHAVIOR_BY_KEY = new Map<string, WarBehaviorId>(
@@ -934,6 +936,9 @@ export class AiBrain {
   /** Whether this seat marches around the towers it knows of
    * (Difficulty.flanksTowers): gates `flankMarch` the same way. */
   readonly #flanksTowers: boolean;
+  /** Whether this seat fights a castle's yard before it razes the
+   * storehouse (Difficulty.clearsYard): gates `clearYard` the same way. */
+  readonly #clearsYard: boolean;
   #lastAttackTick = 0;
   #lastRallyTick = 0;
   #attacking = false;
@@ -1054,6 +1059,9 @@ export class AiBrain {
    * the army is walking straight at its target (`flankMarch`). */
   #marchLeg = -1;
   #flanked = 0;
+  /** Beats on which a storming column was turned off the storehouse to
+   * fight the men who came to hold the yard (`clearYard`). */
+  #yardFights = 0;
   /** War fingerprints, for warReport(): when the first all-in march left,
    * and how often each behavior actually spoke. A behavior that never
    * fires and one that fires without paying print the same win rate, and
@@ -1208,6 +1216,7 @@ export class AiBrain {
     this.#micro = difficultyOf(difficulty).micro;
     this.#remembersWipes = difficultyOf(difficulty).remembersWipes;
     this.#flanksTowers = difficultyOf(difficulty).flanksTowers;
+    this.#clearsYard = difficultyOf(difficulty).clearsYard;
     this.#stanceEval = scaleStanceClock(AI_STANCE.evalPeriod, difficulty);
     this.#stanceDwell = scaleStanceClock(AI_STANCE.dwell, difficulty);
     this.#vision = new SeatVision(mapSize);
@@ -1292,6 +1301,7 @@ export class AiBrain {
     wipes: number;
     flanked: number;
     lastStands: number;
+    yardFights: number;
   } {
     return {
       firstMarchTick: this.#firstMarchTick,
@@ -1308,6 +1318,7 @@ export class AiBrain {
       wipes: this.#wipes,
       flanked: this.#flanked,
       lastStands: this.#lastStands,
+      yardFights: this.#yardFights,
     };
   }
 
@@ -2077,6 +2088,7 @@ export class AiBrain {
       return commands;
     }
     this.#followMarch(world, army, commands);
+    this.#clearYard(world, army, commands);
     this.#defendOutposts(world, mine, army, commands, baseX, baseY, spokenFor);
     // The last of the answers and the only one that spends people who are
     // not soldiers. After every verb that could still order an army,
@@ -3679,9 +3691,153 @@ export class AiBrain {
       return;
     }
     this.#marchLeg = -1;
+    this.#marchStraight(world, army, target, commands);
+  }
+
+  /**
+   * The last leg, straight at the target: an assault on the storehouse —
+   * or, for a seat that clears the yard first (`clearYard`), an
+   * attack-move to the doorstep its garrison stands on, with the raze
+   * left to `#clearYard` once nobody holds that ground.
+   */
+  #marchStraight(
+    world: World,
+    army: Unit[],
+    target: Building,
+    commands: SimCommand[],
+  ): void {
+    if (this.#clearing(target)) {
+      commands.push(this.#toTheYard(world, army, target));
+      return;
+    }
     commands.push({
       kind: CommandKind.moveUnits,
       unitIds: army.map(u => u.id),
+      x: target.x + 1,
+      y: target.y + 1,
+    });
+  }
+
+  /**
+   * Is this a march that clears the yard before it razes the storehouse
+   * (`clearYard`, Difficulty.clearsYard)?
+   *
+   * The march used to be an assault on the storehouse and nothing else,
+   * and an assault is a promise the sim keeps to the letter: a man sent at
+   * a building swings at the building, and turns on a defender only when
+   * one is physically standing in his way (combat.ts fightTheWall) —
+   * retaliation hands a target only to a man who has none. So the column
+   * walked in through the garrison's arrows and stood at the wall taking
+   * them, and the archers in it spent their bows on masonry while the
+   * archers on the other side spent theirs on the men. Defending was worth
+   * far more than marching for exactly that reason: across a valley of
+   * equal seats the side that marched first lost, and the side that held
+   * its yard walked out after the survivors and won.
+   *
+   * A player does not attack that way; he attack-moves in, kills whoever
+   * stands in the yard, and then burns the building. That is all this is,
+   * and it uses nothing a player does not have — the attack-move order,
+   * and the seat's own eyes on the yard (`#yardHeld`).
+   *
+   * Rival castles only. A bandit camp's guards hold their post
+   * (combat.ts GUARD_LEASH) and the assault already fights through them
+   * on the wall rule, and no tier measurement watches a camp.
+   */
+  #clearing(target: Building): boolean {
+    return (
+      this.#clearsYard &&
+      this.#warOn(WarBehaviorIdNs.clearYard) &&
+      isPlayerOwner(target.owner)
+    );
+  }
+
+  /** An attack-move to the doorstep the target's garrison stands on. */
+  #toTheYard(
+    world: World,
+    units: readonly Unit[],
+    target: Building,
+  ): SimCommand {
+    const size = world.map.size;
+    const door = doorstepOf(size, target);
+    return {
+      kind: CommandKind.moveUnits,
+      unitIds: units.map(u => u.id),
+      attack: true,
+      x: tileX(door, size),
+      y: tileY(door, size),
+    };
+  }
+
+  /**
+   * Does somebody hold the target's yard — a real force of fighters, of
+   * anyone's but ours, standing within DEFENDER_RADIUS of it where this
+   * seat can see them?
+   *
+   * A real force is `minSighting` of them, the seat's own line between an
+   * army and an anecdote, and not one man. The case that drew it: two
+   * seats marching on each other at once, both columns at the other's
+   * storehouse and one rival spearman left at home. Turning the whole
+   * column on him handed the rival's raid the race for the other wall.
+   *
+   * `fightOf`, not `combat`, for the reason the last stand gives it: a
+   * village sent in under an attack order is somebody holding the yard.
+   */
+  #yardHeld(world: World, target: Building): boolean {
+    const cx = target.x + target.w / 2;
+    const cy = target.y + target.h / 2;
+    let seen = 0;
+    for (const u of world.units.values()) {
+      if (u.dead || u.owner === this.playerId) continue;
+      if (fightOf(u) === undefined) continue;
+      if (Math.abs(u.x - cx) + Math.abs(u.y - cy) > DEFENDER_RADIUS) continue;
+      if (!this.#vision.canSee(u.x, u.y)) continue;
+      if (++seen >= this.#minSighting) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Each beat of a march that clears the yard, once it is past its last
+   * flanking leg: while somebody holds the yard, men swinging at the
+   * storehouse are turned on them; once nobody does, the men in the yard
+   * are turned on the storehouse.
+   *
+   * Only those whose orders disagree with the yard are re-ordered — a
+   * fresh order on a man already doing the right thing re-plans his walk
+   * and drops his swing. And never a man on a plain move: under this march
+   * that is micro stepping a wounded man out of the line
+   * (`#withdrawWounded`), and sending him at the wall again undoes the
+   * step on the beat it was taken. He goes idle a step later and is
+   * picked up then. Men still walking in are left to the attack-move: an
+   * assault ordered from across the valley is the walk under the arrows
+   * this verb exists to stop.
+   */
+  #clearYard(world: World, army: Unit[], commands: SimCommand[]): void {
+    if (!this.#attacking || this.#marchLeg >= 0) return;
+    const target = world.buildings.get(this.#marchTargetId);
+    if (!target || target.dead || !this.#clearing(target)) return;
+    const onMarch = new Set(this.#marchParty);
+    const column = army.filter(u => onMarch.has(u.id));
+    if (column.length === 0) return;
+    if (this.#yardHeld(world, target)) {
+      const walling = column.filter(u => u.task.t === UnitTaskKind.raid);
+      if (walling.length === 0) return;
+      commands.push(this.#toTheYard(world, walling, target));
+      this.#yardFights++;
+      return;
+    }
+    const cx = target.x + target.w / 2;
+    const cy = target.y + target.h / 2;
+    const free = column.filter(
+      u =>
+        !(u.task.t === UnitTaskKind.raid && u.task.buildingId === target.id) &&
+        u.task.t !== UnitTaskKind.move &&
+        Math.abs(u.x - cx) + Math.abs(u.y - cy) <= DEFENDER_RADIUS,
+    );
+    if (free.length === 0) return;
+    commands.push({
+      kind: CommandKind.moveUnits,
+      unitIds: free.map(u => u.id),
       x: target.x + 1,
       y: target.y + 1,
     });
@@ -3734,12 +3890,7 @@ export class AiBrain {
       return;
     }
     this.#marchLeg = -1;
-    commands.push({
-      kind: CommandKind.moveUnits,
-      unitIds: column.map(u => u.id),
-      x: target.x + 1,
-      y: target.y + 1,
-    });
+    this.#marchStraight(world, column, target, commands);
   }
 
   /**

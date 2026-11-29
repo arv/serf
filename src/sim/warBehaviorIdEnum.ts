@@ -30,3 +30,5 @@ export const flankMarch = 10 as const;
 export type flankMarch = typeof flankMarch;
 export const lastStand = 11 as const;
 export type lastStand = typeof lastStand;
+export const clearYard = 12 as const;
+export type clearYard = typeof clearYard;

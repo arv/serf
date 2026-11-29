@@ -519,7 +519,10 @@ a brain has already composed, so a tier scales whatever mood the seat is in
 rather than pinning it. Easy musters late, refuses an even fight, raids
 nobody, arms everyone with spears, thinks on a half-speed clock and is
 slower still to notice the situation has turned; hard grows wider, marches
-sooner and comes looking for you early.
+sooner and comes looking for you early — and when it gets there it fights
+your soldiers before it burns your storehouse, where the lower tiers walk
+straight at the wall and keep swinging at it while your garrison cuts them
+down.
 
 It buys none of that with a handout. Every seat opens with the same larder
 at every setting, and the fog model is untouched: a tier scales how long a

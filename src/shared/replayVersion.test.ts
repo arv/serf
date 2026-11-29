@@ -873,8 +873,14 @@ import {REPLAY_VERSION} from './replayVersion';
 // pace that keeps the year's total, and its farmer leaves for the winter.
 // 83 for the scythe wintering in the castle rather than on the farm's
 // rack, and the field asking for it back only with the thaw.
+// Still 83 after the march learned to clear the yard (systems/ai.ts
+// `clearYard`, Difficulty.clearsYard): a hard seat attack-moves to a
+// castle's doorstep and turns on the storehouse only once nobody holds the
+// yard. Brain and tier-table work, which playback never runs — the logged
+// orders re-run as they were given. Both files are under src/sim, so the
+// hash moved anyway.
 const EXPECTED_VERSION = 83;
-const EXPECTED_HASH = 'f1d61dca4a3a4c32fe3d56841e861725';
+const EXPECTED_HASH = 'e59afd173e5833e3ba6736505eb5267d';
 
 /**
  * Everything a replay's playback depends on, as raw source:

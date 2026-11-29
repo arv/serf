@@ -8,6 +8,7 @@ import * as BuildingTypeId from './defs/buildingTypeIdEnum.ts';
 import * as DifficultyId from './defs/difficultyEnum.ts';
 import * as UnitTypeId from './defs/unitTypeIdEnum.ts';
 import {BANDIT} from './entities.ts';
+import type {Building} from './entities.ts';
 import {findPathToAdjacent, tileStepCost} from './path.ts';
 import {
   AI_INTEL,
@@ -15,6 +16,7 @@ import {
   ALL_WAR_BEHAVIORS,
   AiBrain,
   cheapestRoad,
+  doorstepOf,
 } from './systems/ai.ts';
 import {
   addBuiltHut,
@@ -599,6 +601,139 @@ describe('the flanking march', () => {
     const {world, brain} = towered(DifficultyId.normal);
     const order = moves(brain.decide(world)).find(m => m.unitIds.length === 8);
     expect(order && isCastle(order)).toBe(true);
+  });
+});
+
+describe('the yard before the wall', () => {
+  /** A rival castle thirty tiles east, found (a hut of ours beside it),
+   * and eight knights at home ready to march on it. */
+  const CASTLE = {x: 40, y: 12};
+  function readyToStorm(tier: DifficultyId.normal | DifficultyId.hard): {
+    world: World;
+    brain: AiBrain;
+    army: Unit[];
+    castle: Building;
+  } {
+    const world = village();
+    const castle = addStorehouse(world, CASTLE.x, CASTLE.y, {}, 1);
+    addBuiltHut(world, 38, 16, false);
+    const army = knights(world, 8, 0, BASE - 2);
+    const brain = new AiBrain(
+      0,
+      AI_STRATEGIES[AiStrategyId.warlord],
+      world.map.size,
+      tier,
+    );
+    brain.setWarBehaviors([WarBehaviorId.clearYard]);
+    world.tick = 1500;
+    return {world, brain, army, castle};
+  }
+  const door = (world: World): {x: number; y: number} => {
+    const i = doorstepOf(world.map.size, CASTLE);
+    return {x: i % world.map.size, y: Math.floor(i / world.map.size)};
+  };
+  const isWall = (m: Move): boolean =>
+    m.x === CASTLE.x + 1 && m.y === CASTLE.y + 1 && m.attack === undefined;
+  /** The march has landed: every man stands at the doorstep. */
+  function arrive(world: World, army: Unit[]): void {
+    const at = door(world);
+    for (const [i, u] of army.entries()) {
+      u.x = at.x + 0.5 + (i % 4) * 0.3;
+      u.y = at.y + 0.5 + Math.floor(i / 4) * 0.3;
+      u.task = {t: UnitTaskKind.idle, until: world.tick};
+    }
+    world.tick += 40;
+  }
+
+  it('marches on the yard, not the wall', () => {
+    const {world, brain} = readyToStorm(DifficultyId.hard);
+    const order = moves(brain.decide(world)).find(m => m.unitIds.length === 8);
+    expect(order).toMatchObject({attack: true, ...door(world)});
+  });
+
+  it('turns on the storehouse once nobody holds the yard', () => {
+    const {world, brain, army} = readyToStorm(DifficultyId.hard);
+    brain.decide(world);
+    arrive(world, army);
+    const raze = moves(brain.decide(world)).find(isWall);
+    const byId = (a: number, b: number): number => a - b;
+    expect(raze?.unitIds.slice().sort(byId)).toEqual(
+      army.map(u => u.id).sort(byId),
+    );
+    expect(brain.warReport().yardFights).toBe(0);
+  });
+
+  it('turns off the wall the beat a real force stands in the yard', () => {
+    const {world, brain, army, castle} = readyToStorm(DifficultyId.hard);
+    brain.decide(world);
+    arrive(world, army);
+    for (const u of army)
+      u.task = {t: UnitTaskKind.raid, buildingId: castle.id};
+    for (let i = 0; i < 3; i++)
+      spawnUnit(world, UnitTypeId.spearman, 1, CASTLE.x + 1 + i, CASTLE.y + 4);
+    const order = moves(brain.decide(world)).find(m => m.unitIds.length === 8);
+    expect(order).toMatchObject({attack: true, ...door(world)});
+    expect(brain.warReport().yardFights).toBe(1);
+  });
+
+  it('a straggler is not a garrison: the raze goes on', () => {
+    // The base race this pins: both armies at each other's storehouse and
+    // one man of theirs left at home. Turning the whole column on him
+    // handed the rival's raid the race.
+    const {world, brain, army, castle} = readyToStorm(DifficultyId.hard);
+    brain.decide(world);
+    arrive(world, army);
+    for (const u of army)
+      u.task = {t: UnitTaskKind.raid, buildingId: castle.id};
+    spawnUnit(world, UnitTypeId.spearman, 1, CASTLE.x + 1, CASTLE.y + 4);
+    expect(moves(brain.decide(world))).toEqual([]);
+    expect(brain.warReport().yardFights).toBe(0);
+  });
+
+  it('leaves a man walking out of the line to walk', () => {
+    // A plain move under a storm is micro pulling the wounded back: sending
+    // him straight at the storehouse again undoes the step on the beat it
+    // was taken.
+    const {world, brain, army} = readyToStorm(DifficultyId.hard);
+    brain.decide(world);
+    arrive(world, army);
+    army[0]!.task = {t: UnitTaskKind.move};
+    const raze = moves(brain.decide(world)).find(isWall);
+    expect(raze?.unitIds).not.toContain(army[0]!.id);
+    expect(raze?.unitIds.length).toBe(7);
+  });
+
+  it('a bandit camp is stormed as it always was', () => {
+    const world = village();
+    const camp = placeBuiltBuilding(
+      world,
+      BuildingTypeId.banditCamp,
+      BANDIT,
+      CASTLE.x,
+      CASTLE.y,
+    );
+    addBuiltHut(world, 38, 16, false);
+    knights(world, 8, 0, BASE - 2);
+    // Nobody else left standing: the camp is the war (a Warlord passes a
+    // camp over while a rival lives — see pickAttackTarget).
+    for (const p of world.players) if (p.id !== 0) p.alive = false;
+    const brain = new AiBrain(
+      0,
+      AI_STRATEGIES[AiStrategyId.warlord],
+      world.map.size,
+      DifficultyId.hard,
+    );
+    brain.setWarBehaviors([WarBehaviorId.clearYard]);
+    world.tick = 1500;
+    const order = moves(brain.decide(world)).find(m => m.unitIds.length === 8);
+    expect(order).toMatchObject({x: camp.x + 1, y: camp.y + 1});
+    expect(order?.attack).toBeUndefined();
+  });
+
+  it("is hard's alone", () => {
+    const {world, brain} = readyToStorm(DifficultyId.normal);
+    const order = moves(brain.decide(world)).find(m => m.unitIds.length === 8);
+    expect(order && isWall(order)).toBe(true);
   });
 });
 
