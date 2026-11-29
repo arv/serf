@@ -38,9 +38,10 @@
  * rise, and one halted with that tool on its rack kept it for as long as
  * it stood halted: a halted site raised no demand, sites never evacuated,
  * and the supply search read only standing roofs. Now the sweep puts it on
- * the site's shelf, which evacuation and the supply search read like any
- * other (systems/logistics.ts), and starting the site again orders the
- * tool back through its own demand. The borrowed hammer stays with the
+ * the site's shelf, which evacuation, the supply search (systems/
+ * logistics.ts) and the Smith's census (autoForgeIndex in systems/
+ * production.ts) read like any other, and starting the site again orders
+ * the tool back through its own demand. The borrowed hammer stays with the
  * frame. Nothing but that tool ever lands on a site's shelf, so a log
  * that never halted a site holding one plays on; one that did hauls the
  * tool on new ticks and stops playing.
