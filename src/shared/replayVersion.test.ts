@@ -873,8 +873,10 @@ import {REPLAY_VERSION} from './replayVersion';
 // pace that keeps the year's total, and its farmer leaves for the winter.
 // 83 for a halted post's rack: the tool waiting on an unmanned post goes to
 // the shelf and home when the post is halted (replayVersion.ts).
-const EXPECTED_VERSION = 83;
-const EXPECTED_HASH = 'ea2ec6ff4c264c8264f6a8224c980f94';
+// 84 for a halted site's rack: the post tool a site pre-ordered goes the
+// same way, and a site's shelf is read by evacuation and supply.
+const EXPECTED_VERSION = 84;
+const EXPECTED_HASH = '71cd5e490d5c43ef2fa1fd3c1577c35b';
 
 /**
  * Everything a replay's playback depends on, as raw source:

@@ -267,6 +267,56 @@ describe('pausing a building', () => {
     expect(checkInvariants(world).violations).toEqual([]);
   });
 
+  /**
+   * A site pre-orders its post's tool while the walls rise, and the axe
+   * waits on its rack for the builder who will take the post up. A halted
+   * site raised no demand and evacuated nothing, so that axe stood on the
+   * scaffold for as long as the halt did — counted by no census, reachable
+   * by no other post. It goes the way a halted post's does now.
+   */
+  it('a halted site sends its post tool on to an open post', () => {
+    const world = bareWorld();
+    addStorehouse(world, 30, 30, {[GoodId.axe]: 0});
+    const site = addSite(world, 44, 44);
+    site.inputs[GoodId.axe] = 1; // pre-ordered, landed with the planks
+    const hut = addBuiltHut(world, 36, 40, false);
+    const serf = addSerf(world, 33, 34);
+    tickWorld(world, cmds(pause(site, true)));
+
+    let guard = 0;
+    while (hut.workerId === undefined && guard++ < 2000) tickWorld(world, []);
+    expect(hut.workerId).toBe(serf.id);
+    expect(site.inputs[GoodId.axe] ?? 0).toBe(0);
+    expect(site.stock[GoodId.axe] ?? 0).toBe(0);
+    expect(site.state).toBe(BuildingState.site);
+    expect(checkInvariants(world).violations).toEqual([]);
+  });
+
+  it('started again, the site orders its post tool back', () => {
+    const world = bareWorld();
+    const castle = addStorehouse(world, 30, 30, {[GoodId.axe]: 0});
+    const site = addSite(world, 44, 44);
+    site.inputs[GoodId.axe] = 1;
+    addSerf(world, 33, 34);
+    tickWorld(world, cmds(pause(site, true)));
+    let guard = 0;
+    while ((castle.stock[GoodId.axe] ?? 0) === 0 && guard++ < 2000)
+      tickWorld(world, []);
+    expect(castle.stock[GoodId.axe]).toBe(1);
+    expect(site.inputs[GoodId.axe] ?? 0).toBe(0);
+
+    // The site's own tool demand (walkDemands) fetches it back. No wood in
+    // the castle, so the frame cannot top out and take it up meanwhile.
+    tickWorld(world, cmds(pause(site, false)));
+    guard = 0;
+    while ((site.inputs[GoodId.axe] ?? 0) === 0 && guard++ < 2000)
+      tickWorld(world, []);
+    expect(site.inputs[GoodId.axe]).toBe(1);
+    expect(castle.stock[GoodId.axe]).toBe(0);
+    expect(site.state).toBe(BuildingState.site);
+    expect(checkInvariants(world).violations).toEqual([]);
+  });
+
   it('a rival cannot pause your buildings', () => {
     const world = bareWorld(1, 2);
     addStorehouse(world, 30, 30, {[GoodId.wood]: 0});

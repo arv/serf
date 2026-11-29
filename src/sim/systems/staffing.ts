@@ -116,6 +116,15 @@ function releaseIdlePosts(world: World): void {
  *   demand. A sweep rather than the order alone because an axe already in
  *   a hauler's hands when the halt lands is still set down on the rack.
  *
+ *   A halted site gives it up too. Its rack holds the post's tool it
+ *   pre-ordered for the builder who tops it out (walkDemands), and a
+ *   halted frame neither rises nor calls for a builder, so that axe waited
+ *   for nobody. A site's shelf is a shelf like a post's: evacuation and
+ *   the supply search read it (logistics.ts), and starting the site again
+ *   orders the tool through the site's own demand. The borrowed hammer
+ *   beside it is not touched: it is a loan the frame keeps until it is
+ *   topped out or lost (constructionSystem, deliver).
+ *
  * Cheap enough to be worth having as a rule rather than a migration: it is
  * a field test on the halted buildings, and it makes "halted post, empty
  * roof, empty rack" true by construction rather than by everyone
@@ -123,7 +132,8 @@ function releaseIdlePosts(world: World): void {
  */
 function emptyHaltedPosts(world: World): void {
   for (const b of world.buildings.values()) {
-    if (b.dead || b.state !== BuildingState.built || !b.paused) continue;
+    if (b.dead || !b.paused) continue;
+    // Only a built tower ever holds a garrison; a site has no roof to man.
     if (b.garrison && buildingDef(b.type).garrison)
       evictGarrison(world, b, b.garrison);
     const tool = TOOL_OF[b.type];
