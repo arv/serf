@@ -65,7 +65,10 @@ export function staffingSystem(world: World): void {
  * - the field's winter (postInSeason). Fallow under the snow the farm has
  *   nothing for its farmer to do, so he goes back to the serf pool to haul
  *   and build until the post calls a hand back at the thaw. His scythe
- *   stays on the farm's rack for whoever answers.
+ *   goes on the shelf as any dismissed man's tool does (unbindWorker), and
+ *   evacuation carries it to the castle, where a raid cannot burn it with
+ *   the roof and a halted farm cannot hold it on a peg nobody will take it
+ *   from. The field asks for it back with the thaw (postToolWanted).
  * - a def that dropped its post. Nothing in a running match makes one —
  *   construction already releases the builder when a workerless building
  *   tops out — but a *save* does: the well kept a keeper until that
@@ -74,14 +77,23 @@ export function staffingSystem(world: World): void {
  *   forever, a hand the village paid for and can never use. Written as a
  *   rule rather than a well-shaped migration because the next def to drop
  *   its post should not need a second one.
+ *
+ * And a field in its winter wants no scythe on its rack either, however
+ * one got there: a haul that set out before the snow and lands in it, a
+ * recruit who reached the door to find the field gone fallow and stood
+ * down with the scythe still on its peg, a save from the build that racked
+ * it for the winter. It goes on the shelf the farmer's went on, by the
+ * same rule and for the same reasons — a move, not a mint, so nothing is
+ * ledgered.
  */
 function releaseIdlePosts(world: World): void {
   for (const b of world.buildings.values()) {
-    if (b.dead || b.state !== BuildingState.built || b.workerId === undefined)
-      continue;
+    if (b.dead || b.state !== BuildingState.built) continue;
     const def = buildingDef(b.type);
     const winter = !postInSeason(def, world.tick);
-    if (def.workerKind !== undefined && !winter) continue;
+    if (winter) shelveRackedTool(b);
+    if (b.workerId === undefined || (def.workerKind !== undefined && !winter))
+      continue;
     const worker = world.units.get(b.workerId);
     if (!worker || worker.dead) {
       b.workerId = undefined;
@@ -90,8 +102,18 @@ function releaseIdlePosts(world: World): void {
     // Back to the pool means back to idle, and unbindWorker does that for
     // every caller now — see its comment for why a half-finished gather task
     // would otherwise strand the hand for good.
-    unbindWorker(world, worker, winter);
+    unbindWorker(world, worker);
   }
+}
+
+/** Off the post's rack and onto its shelf, for evacuation to carry home. */
+function shelveRackedTool(b: Building): void {
+  const tool = TOOL_OF[b.type];
+  if (tool === undefined) return;
+  const racked = b.inputs[tool] ?? 0;
+  if (racked <= 0) return;
+  b.stock[tool] = (b.stock[tool] ?? 0) + racked;
+  b.inputs[tool] = 0;
 }
 
 /**
@@ -255,7 +277,8 @@ function handleArrivals(world: World): void {
       def.workerKind &&
       !liveWorker(world, b) &&
       // Answered a field's call and found it gone fallow while he walked:
-      // stand down, as at a halted post.
+      // stand down, as at a halted post. The scythe he would have taken
+      // down goes to the castle for the winter (releaseIdlePosts).
       postInSeason(def, world.tick)
     ) {
       // The serf takes up the post and becomes this building's worker —
