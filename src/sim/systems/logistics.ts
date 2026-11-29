@@ -56,7 +56,7 @@ import {
   type HaulJob,
   type World,
 } from '../world.ts';
-import {forgeDemandRecipe} from './production.ts';
+import {forgeDemandRecipe, postToolWanted} from './production.ts';
 import {trainingDemand} from './training.ts';
 
 type DemandKind = Enum<typeof DemandKind>;
@@ -472,20 +472,13 @@ function walkDemands(
 
   // A tool-gated post standing open calls for its tool (priority 2) —
   // the demand staffing waits on. One at a time, and none while a live
-  // worker holds the post (his tool was consumed when he took it up).
-  const postTool = TOOL_OF[b.type];
-  if (postTool !== undefined && !b.paused) {
-    const w =
-      b.workerId !== undefined ? world.units.get(b.workerId) : undefined;
-    const manned = w !== undefined && !w.dead;
-    const want = manned
-      ? 0
-      : 1 - (b.inputs[postTool] ?? 0) - (b.inbound[postTool] ?? 0);
-    if (want > 0) {
-      hold(postTool, DemandKind.tool);
-      if (!suspended(world, b, postTool))
-        demands.push(demandOf(b, postTool, want, 2));
-    }
+  // worker holds the post (his tool was consumed when he took it up), nor
+  // from a field asleep for the winter: postToolWanted says who is asking.
+  const postTool = postToolWanted(world, b);
+  if (postTool !== undefined) {
+    hold(postTool, DemandKind.tool);
+    if (!suspended(world, b, postTool))
+      demands.push(demandOf(b, postTool, 1, 2));
   }
 
   // Festivals: the abbey sips ale.
