@@ -76,26 +76,6 @@ function EditorUi(props: {actions: EditorActions}) {
   // until the file landed.
   onMount(() => void document.fonts.load('800 16px Nunito'));
 
-  let filePick: HTMLInputElement | undefined;
-  const importFile = (file: File): void => {
-    file
-      .text()
-      .then(text => {
-        const state = parseEditorMap(text);
-        // A file is not a slot: the map opens unbound, so the first Save
-        // asks where it should live rather than overwriting whatever was
-        // open before.
-        props.actions.replaceState(state, null);
-        setDialog(null);
-        showNotice(`Opened "${state.name}". Save to keep it in the browser`);
-      })
-      .catch((err: unknown) => {
-        showNotice(
-          err instanceof Error ? err.message : 'could not read that file',
-        );
-      });
-  };
-
   const [question, ask] = createSignal<Question | null>(null);
 
   /** Runs `then` once no unsaved changes stand in its way: at once when
@@ -112,6 +92,31 @@ function EditorUi(props: {actions: EditorActions}) {
       yes: 'Discard',
       onYes: then,
     });
+  };
+
+  let filePick: HTMLInputElement | undefined;
+  const importFile = (file: File): void => {
+    file
+      .text()
+      .then(text => {
+        const state = parseEditorMap(text);
+        // Asked only now, with a map read and ready to take this one's
+        // place: a picker closed empty, or a file that would not parse,
+        // throws nothing away.
+        afterDiscard(() => {
+          // A file is not a slot: the map opens unbound, so the first
+          // Save asks where it should live rather than overwriting
+          // whatever was open before.
+          props.actions.replaceState(state, null);
+          setDialog(null);
+          showNotice(`Opened "${state.name}". Save to keep it in the browser`);
+        });
+      })
+      .catch((err: unknown) => {
+        showNotice(
+          err instanceof Error ? err.message : 'could not read that file',
+        );
+      });
   };
 
   /** Does Save write without asking? (Bound, and still under that name.) */
@@ -465,9 +470,7 @@ function OpenDialog(props: {
       </For>
       <div class="dlg-actions">
         <button onClick={() => setDialog(null)}>Cancel</button>
-        <button onClick={() => props.afterDiscard(props.pickFile)}>
-          Open file…
-        </button>
+        <button onClick={() => props.pickFile()}>Open file…</button>
       </div>
     </Dialog>
   );
@@ -629,8 +632,6 @@ interface Question {
   no: string;
   /** The answer the card asks for, in gold. */
   yes: string;
-  /** Run inside the yes button's own click: Open file… needs that
-   * gesture to be allowed to open the file picker. */
   onYes: () => void;
 }
 
