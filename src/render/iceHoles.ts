@@ -77,9 +77,12 @@ const SINK = 0.05;
 const TURN_SECONDS = 0.9;
 
 /** The open water in the hole, and the ring of chipped ice the auger
- * throws up round it. */
-const HOLE_R = 0.075;
-const SHAVINGS_R = 0.17;
+ * throws up round it. The hole is wider than the bit that bores it, on
+ * purpose: the float that sits in it is 0.15 across, and a hole that size
+ * is a hole the float hides. This leaves a rim of dark water showing
+ * round it. */
+const HOLE_R = 0.1;
+const SHAVINGS_R = 0.2;
 /** Laid this far over the ice: the water plane does not write depth, so
  * this is all that keeps the two apart. */
 const HOLE_LIFT = 0.01;
