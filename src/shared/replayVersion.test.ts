@@ -883,9 +883,10 @@ import {REPLAY_VERSION} from './replayVersion';
 // warBehaviorIdEnum 8): a hard seat no longer steps its wounded out of the
 // line. Brain work again, which playback never runs.
 // Still 83 when one defender became enough to hold the yard
-// (systems/ai.ts #yardHeld): brain work, as above.
+// (systems/ai.ts #yardHeld): brain work, as above. Still 83 for the
+// measurements written into defs/difficulty.ts beside it: words only.
 const EXPECTED_VERSION = 83;
-const EXPECTED_HASH = 'ece7b4cbee366bdf30f6f1905a5bd942';
+const EXPECTED_HASH = 'af726e40bab00ede95c689e2aee6eed7';
 
 /**
  * Everything a replay's playback depends on, as raw source:

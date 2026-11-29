@@ -240,11 +240,11 @@ describe('the difficulty tiers, against each other', () => {
   });
 
   it('keeps hard ahead of normal', () => {
-    // Non-inferiority, and deliberately no more. Hard is around 60% against
-    // normal on the full sweeps — a real edge, but one that 16 duels cannot
-    // resolve, and the ceiling test in defs/difficulty.ts is why it is not
-    // higher: the knobs stop paying long before 75%. An inversion is what
-    // this catches.
+    // Non-inferiority, and deliberately no more. Hard reads 67.6% against
+    // normal on the full sweeps since it learned to clear the yard and
+    // stopped stepping its wounded out of the line (README.md, "What moved
+    // hard against normal at last") — a real edge, but one that 16 duels
+    // cannot resolve. An inversion is what this catches.
     const s = played.get(key(DifficultyId.hard, DifficultyId.normal))!;
     expect(
       s.wins * 2,
