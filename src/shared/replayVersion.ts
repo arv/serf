@@ -20,6 +20,16 @@
  * directly.
  */
 /**
+ * 83: a cart is lent only off the castle shelf (spareCarts in
+ * systems/logistics.ts). A barrow in a man's hands no longer counts as
+ * spare for a new walk of two, and a man at the castle door no longer takes
+ * a barrow a booked walk is coming for. Both had one barrow counted on by
+ * two walks, and the walk left without it split back into single loads;
+ * now the second walk is booked single to begin with, so loads land on
+ * different ticks wherever a cart was in reach.
+ *
+ * 82's note follows.
+ *
  * 82: the wheat farm keeps the seasons (farmSeasonAt in defs/balance.ts).
  * It cuts wheat only through the harvest, the first 60% of the year, and
  * cuts it at a sheaf every six seconds rather than ten so the year's total
@@ -1506,4 +1516,4 @@
  * runaway-search cap (sim/path.ts, #93) and `unbindWorker` resetting the
  * freed hand to idle (#94).
  */
-export const REPLAY_VERSION = 82;
+export const REPLAY_VERSION = 83;

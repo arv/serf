@@ -871,8 +871,11 @@ import {REPLAY_VERSION} from './replayVersion';
 // can end on a different tile, a few ticks later (replayVersion.ts).
 // 82 for the field's year: the wheat farm cuts only in the harvest, at a
 // pace that keeps the year's total, and its farmer leaves for the winter.
-const EXPECTED_VERSION = 82;
-const EXPECTED_HASH = '8cbf55ddc7215f4ad026893b2ccc1666';
+// 83 for carts lent only off the castle shelf: a barrow in a man's hands is
+// no longer lent to a second walk, nor one a booked walk is coming for taken
+// at the castle door (replayVersion.ts).
+const EXPECTED_VERSION = 83;
+const EXPECTED_HASH = 'b271ad8f8ab986eb454a60c91725c6f5';
 
 /**
  * Everything a replay's playback depends on, as raw source:

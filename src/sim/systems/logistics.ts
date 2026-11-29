@@ -646,32 +646,36 @@ function nearestSupply(
 }
 
 /**
- * Carts of kind `good` at `owner`'s castle that no walk has borrowed: every
- * job moving more than one load holds one for its length, from booking to
- * the door. The cart stays on the castle's shelf until its hauler comes for
- * it — it is lent, not hauled — so this is the carts the seat holds, on
- * the shelf and in hand, less the walks out on one.
+ * Carts of kind `good` on `owner`'s castle shelf that no walk is counting
+ * on. A walk of more than one load is lent the season's cart from booking
+ * until its hauler takes it off the shelf (a change of season splits the
+ * rest, splitCartLoads); once the cart is in his hands, or his loads are,
+ * the walk draws on the shelf no longer.
  *
- * A walk not yet under way is on the season's cart (a change of season
- * splits the rest, splitCartLoads); one under way is on whatever its
- * hauler is holding.
+ * A cart in a man's hands is not spare, whatever he is hauling with it: it
+ * is not on the shelf for anyone else to take. Counting it lent it to a
+ * second walk, and counting the shelf without the lends let a hauler at the
+ * door take a cart a booked walk was coming for — one barrow counted on by
+ * two walks either way, and the walk left without it split back into
+ * single loads, sometimes after the walk to the castle for it.
  */
 export function spareCarts(world: World, owner: Owner, good: GoodId): number {
   const castle = findStorehouse(world, owner);
   if (!castle) return 0;
-  let owned = castle.stock[good] ?? 0;
-  for (const u of world.units.values()) {
-    if (!u.dead && u.owner === owner && u.cart === good) owned++;
-  }
-  const season = cartFor(world.tick)?.good;
-  let lent = 0;
+  let spare = castle.stock[good] ?? 0;
+  if (good !== cartFor(world.tick)?.good) return spare; // never lent
   for (const job of world.jobs.values()) {
-    if (job.owner !== owner || loadOf(job) <= 1) continue;
+    if (
+      job.owner !== owner ||
+      loadOf(job) <= 1 ||
+      job.phase === HaulPhase.toDropoff
+    )
+      continue;
     const hauler =
       job.serfId === undefined ? undefined : world.units.get(job.serfId);
-    if ((hauler?.cart ?? season) === good) lent++;
+    if (hauler?.cart !== good) spare--;
   }
-  return owned - lent;
+  return spare;
 }
 
 /** A walk of more than one load needs the season's cart in the hauler's
@@ -827,9 +831,10 @@ function topUpCart(
     loadOf(other) <= room;
   if (hauler.cart !== cart.good) {
     // Carts are kept at the castle: a man at its door with empty hands can
-    // take the season's, if the walk would use it.
-    if (hauler.cart !== undefined) return 0;
-    if (from.id !== castle.id || (castle.stock[cart.good] ?? 0) <= 0) return 0;
+    // take the season's, if the walk would use it and no booked walk is
+    // coming for it (spareCarts).
+    if (hauler.cart !== undefined || from.id !== castle.id) return 0;
+    if (spareCarts(world, job.owner, cart.good) <= 0) return 0;
     let worth = false;
     for (const other of world.jobs.values()) {
       if (foldable(other)) {

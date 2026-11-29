@@ -403,6 +403,37 @@ describe('wheelbarrows', () => {
     expect(checkInvariants(world).violations).toEqual([]);
   });
 
+  it('are not taken at the castle door from a walk they were lent to', () => {
+    // The one barrow is lent to the hut's two wood, booked before any man
+    // is free to walk them, so the site's planks are booked one apiece.
+    const world = bareWorld();
+    const castle = addStorehouse(world, 30, 30, {});
+    castle.stock = {[GoodId.wood]: 10, [GoodId.wheelbarrow]: 1};
+    const hut = addBuiltHut(world, 10, 30, false);
+    hut.stock[GoodId.wood] = 2;
+    run(world, 1);
+    const lent = [...world.jobs.values()].find(j => j.from === hut.id)!;
+    expect(lent.count).toBe(BARROW_LOAD);
+    addSite(world, 24, 30);
+    run(world, 5);
+    const planks = [...world.jobs.values()].filter(j => j.from === castle.id);
+    expect(planks.map(j => j.count ?? 1)).toEqual([1, 1, 1, 1, 1, 1]);
+
+    // A man at the castle door takes a plank. Two more are booked along
+    // his walk, but the barrow is not his to fold them in with.
+    const serf = addSerf(world, castle.x - 1, castle.y);
+    for (let i = 0; i < 50 && serf.carrying === undefined; i++) {
+      tickWorld(world, []);
+    }
+    expect(serf.carrying).toBe(GoodId.wood);
+    expect(cargoOf(serf)).toBe(1);
+    expect(serf.cart).toBeUndefined();
+    expect(castle.stock[GoodId.wheelbarrow]).toBe(1);
+    expect(world.jobs.get(lent.id)?.count).toBe(BARROW_LOAD);
+    expect(spareCarts(world, 0, GoodId.wheelbarrow)).toBe(0);
+    expect(checkInvariants(world).violations).toEqual([]);
+  });
+
   it('spill what they hold, barrow and all, where the carrier falls', () => {
     const {world, store, start} = summerSite(1);
     const serf = addSerf(world, 28, 30);
