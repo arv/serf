@@ -1,4 +1,5 @@
 import {describe, expect, it} from 'vitest';
+import * as CommandKind from './commandKindEnum.ts';
 import {checkInvariants} from './debug/invariants.ts';
 import {
   FALLOW_FROM,
@@ -8,15 +9,23 @@ import {
   farmSeasonAt,
   farmSeasonLeft,
 } from './defs/balance.ts';
-import {BUILDING_DEFS} from './defs/buildings.ts';
+import {BUILDING_DEFS, buildingDef} from './defs/buildings.ts';
 import * as BuildingTypeId from './defs/buildingTypeIdEnum.ts';
 import * as FarmSeason from './defs/farmSeasonEnum.ts';
 import * as GoodId from './defs/goodIdEnum.ts';
+import * as TechId from './defs/techIdEnum.ts';
 import * as UnitTypeId from './defs/unitTypeIdEnum.ts';
 import type {Building} from './entities.ts';
-import {bareWorld, staffBuilding} from './testUtils.ts';
+import {autoForgeIndex, postToolWanted} from './systems/production.ts';
+import {
+  addSerf,
+  addStorehouse,
+  bareWorld,
+  cmds,
+  staffBuilding,
+} from './testUtils.ts';
 import {tickWorld} from './tick.ts';
-import {placeBuiltBuilding, type World} from './world.ts';
+import {destroyBuilding, placeBuiltBuilding, type World} from './world.ts';
 
 const SOW = SOW_FROM * YEAR_TICKS;
 const FALLOW = FALLOW_FROM * YEAR_TICKS;
@@ -41,6 +50,18 @@ function staffedFarm(tick: number): {world: World; farm: Building} {
   const farm = placeBuiltBuilding(world, BuildingTypeId.wheatFarm, 0, 30, 30);
   staffBuilding(world, farm);
   return {world, farm};
+}
+
+/** A staffed farm and a castle to carry its scythe home to — the only
+ * scythe in the village, so wherever one turns up it is the farmer's. */
+function farmAndCastle(tick: number): {
+  world: World;
+  farm: Building;
+  castle: Building;
+} {
+  const {world, farm} = staffedFarm(tick);
+  const castle = addStorehouse(world, 44, 30, {[GoodId.scythe]: 0});
+  return {world, farm, castle};
 }
 
 describe("the field's year", () => {
@@ -105,27 +126,118 @@ describe('the farm follows the seasons', () => {
     expect(farm.workerId).toBeUndefined();
   });
 
-  it('sends the farmer off for the winter and calls him back at the thaw', () => {
-    const {world, farm} = staffedFarm(FALLOW - 1);
+  it('sends the farmer off for the winter and his scythe to the castle, and calls both back at the thaw', () => {
+    const {world, farm, castle} = farmAndCastle(FALLOW - 1);
     const farmer = world.units.get(farm.workerId!)!;
     farmFor(world, farm, 30); // across a staffing sweep
-    // Back in the serf pool, and the scythe waits on the farm's own rack
-    // rather than going home to the castle.
+    // Back in the serf pool, and the scythe left the way any dismissed
+    // man's tool is: on the shelf, never the rack.
     expect(farm.workerId).toBeUndefined();
     expect(farmer.kind).toBe(UnitTypeId.serf);
     expect(farmer.homeId).toBeUndefined();
-    expect(farm.inputs[GoodId.scythe]).toBe(1);
-    expect(farm.stock[GoodId.scythe] ?? 0).toBe(0);
-    // Nobody is called for while the field sleeps...
+    expect(farm.inputs[GoodId.scythe] ?? 0).toBe(0);
+    // Nobody is called for while the field sleeps, and its scythe sleeps
+    // in the castle rather than being hauled straight back.
     farmFor(world, farm, GROW - FALLOW - 30);
     expect(farm.workerId).toBeUndefined();
     expect(farm.recruitId).toBeUndefined();
-    // ...and with the thaw a hand walks over and takes the scythe down, in
-    // time for the harvest.
-    farmFor(world, farm, YEAR_TICKS - GROW);
+    expect(castle.stock[GoodId.scythe]).toBe(1);
+    expect(farm.stock[GoodId.scythe] ?? 0).toBe(0);
+    expect(farm.inbound[GoodId.scythe] ?? 0).toBe(0);
+    // With the thaw the field asks for it, and a hand walks over after it
+    // and takes it down — all inside the spring, before the harvest opens.
+    farmFor(world, farm, YEAR_TICKS - 1 - world.tick);
+    expect(farmSeasonAt(world.tick)).toBe(FarmSeason.grow); // its last tick
     expect(farm.workerId).toBe(farmer.id);
     expect(farmer.kind).toBe(UnitTypeId.worker);
     expect(farm.inputs[GoodId.scythe] ?? 0).toBe(0);
+    expect(castle.stock[GoodId.scythe] ?? 0).toBe(0);
     expect(checkInvariants(world).violations).toEqual([]);
+  });
+
+  it('leaves its scythe to the village when it burns in the winter', () => {
+    // The harvest's raid kills the farmer and he drops the scythe where he
+    // falls (killUnit). The winter's has no farmer to kill, and a scythe
+    // waiting on the rack for the thaw burned with the roof.
+    const {world, farm, castle} = farmAndCastle(FALLOW - 1);
+    farmFor(world, farm, (GROW - FALLOW) / 2); // the dead of winter
+    destroyBuilding(world, farm);
+    tickWorld(world, []);
+    expect(castle.stock[GoodId.scythe]).toBe(1);
+    expect(checkInvariants(world).violations).toEqual([]);
+  });
+
+  it('frees its scythe for another farm when halted in the winter', () => {
+    // A halted post calls nobody, so a scythe left on its rack for the
+    // thaw stayed there until the farm was started again or sold.
+    const {world, farm, castle} = farmAndCastle(FALLOW - 1);
+    const other = placeBuiltBuilding(
+      world,
+      BuildingTypeId.wheatFarm,
+      0,
+      30,
+      44,
+    );
+    farmFor(world, farm, 30); // the farmer is sent off
+    tickWorld(
+      world,
+      cmds({
+        kind: CommandKind.setBuildingPaused,
+        buildingId: farm.id,
+        paused: true,
+      }),
+    );
+    farmFor(world, farm, YEAR_TICKS - world.tick);
+    expect(farmSeasonAt(world.tick)).toBe(FarmSeason.harvest);
+    expect(farm.workerId).toBeUndefined();
+    expect(other.workerId).toBeDefined();
+    expect(castle.stock[GoodId.scythe] ?? 0).toBe(0);
+    expect(farm.inputs[GoodId.scythe] ?? 0).toBe(0);
+    expect(checkInvariants(world).violations).toEqual([]);
+  });
+
+  it('sends home a scythe that reaches a sleeping field however it got there', () => {
+    // A haul that set out before the snow and lands in it, or a recruit
+    // who reached the door to find the field gone fallow: either way the
+    // scythe is on the rack of a farm nobody will staff before the thaw.
+    const world = bareWorld();
+    world.tick = FALLOW;
+    const farm = placeBuiltBuilding(world, BuildingTypeId.wheatFarm, 0, 30, 30);
+    const castle = addStorehouse(world, 44, 30, {[GoodId.scythe]: 0});
+    addSerf(world, 36, 32);
+    farm.inputs[GoodId.scythe] = 1;
+    for (let i = 0; i < GROW - FALLOW - 1; i++) tickWorld(world, []);
+    expect(farm.inputs[GoodId.scythe] ?? 0).toBe(0);
+    expect(castle.stock[GoodId.scythe]).toBe(1);
+    expect(farm.recruitId).toBeUndefined();
+    expect(checkInvariants(world).violations).toEqual([]);
+  });
+
+  it('asks for no scythe, nor the Smith to forge one, until the thaw', () => {
+    // A scythe on its way home to the castle is on nobody's shelf, so a
+    // field that counted as wanting one in the winter had the Smith forge
+    // it a second, and the AI order it one (keepTheToolsComing).
+    const world = bareWorld();
+    world.tick = FALLOW;
+    addStorehouse(world, 44, 30, {[GoodId.scythe]: 0});
+    const farm = placeBuiltBuilding(world, BuildingTypeId.wheatFarm, 0, 30, 30);
+    const smith = placeBuiltBuilding(
+      world,
+      BuildingTypeId.weaponsmith,
+      0,
+      30,
+      44,
+    );
+    world.players[0]!.techs.researched.push(TechId.ironworking);
+    const def = buildingDef(smith.type);
+    expect(postToolWanted(world, farm)).toBeUndefined();
+    expect(autoForgeIndex(world, smith, def)).toBeUndefined();
+    world.tick = GROW;
+    expect(postToolWanted(world, farm)).toBe(GoodId.scythe);
+    const index = autoForgeIndex(world, smith, def);
+    expect(index).toBeDefined();
+    expect(def.recipeOptions![index!]!.recipe.outputs).toEqual({
+      [GoodId.scythe]: 1,
+    });
   });
 });
