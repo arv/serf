@@ -347,6 +347,31 @@ describe('pausing a building', () => {
     expect(checkInvariants(world).violations).toEqual([]);
   });
 
+  it('a hammer already on the road when the site is halted goes home too', () => {
+    // Why the hammer rides on the sweep and not only on the order: one in
+    // a hauler's hands when the halt lands is still set down in the
+    // frame's (deliver), and comes off the bill there.
+    const world = bareWorld();
+    const castle = addStorehouse(world, 30, 30, {
+      [GoodId.hammer]: 1,
+      [GoodId.axe]: 0,
+    });
+    const site = addSite(world, 44, 44);
+    const serf = addSerf(world, 33, 34);
+    let guard = 0;
+    while (serf.carrying !== GoodId.hammer && guard++ < 1000)
+      tickWorld(world, []);
+    expect(world.jobs.get(serf.jobId!)?.to).toBe(site.id);
+    tickWorld(world, cmds(pause(site, true)));
+    run(world, 1500);
+
+    expect(site.siteNeeds![GoodId.hammer]).toBe(1);
+    expect(site.inputs[GoodId.hammer] ?? 0).toBe(0);
+    expect(site.stock[GoodId.hammer] ?? 0).toBe(0);
+    expect(castle.stock[GoodId.hammer]).toBe(1);
+    expect(checkInvariants(world).violations).toEqual([]);
+  });
+
   it('started again, the site borrows a hammer back and tops out', () => {
     const world = bareWorld();
     const castle = addStorehouse(world, 30, 30, {
