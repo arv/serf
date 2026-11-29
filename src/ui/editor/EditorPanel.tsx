@@ -96,8 +96,23 @@ function EditorUi(props: {actions: EditorActions}) {
       });
   };
 
-  const confirmDiscard = (): boolean =>
-    !dirtySinceSave() || window.confirm('Discard unsaved changes to this map?');
+  const [question, ask] = createSignal<Question | null>(null);
+
+  /** Runs `then` once no unsaved changes stand in its way: at once when
+   * there are none, otherwise when the author agrees to lose them. */
+  const afterDiscard = (then: () => void): void => {
+    if (!dirtySinceSave()) {
+      then();
+      return;
+    }
+    ask({
+      title: 'Discard changes?',
+      body: 'Your unsaved changes to this map will be lost.',
+      no: 'Keep editing',
+      yes: 'Discard',
+      onYes: then,
+    });
+  };
 
   /** Does Save write without asking? (Bound, and still under that name.) */
   const savesStraightBack = (): boolean =>
@@ -215,9 +230,7 @@ function EditorUi(props: {actions: EditorActions}) {
       <div class="ed-files panel">
         <button
           title="Start a blank map. Unsaved changes are confirmed first"
-          onClick={() => {
-            if (confirmDiscard()) setDialog('new');
-          }}
+          onClick={() => afterDiscard(() => setDialog('new'))}
         >
           New…
         </button>
@@ -303,15 +316,21 @@ function EditorUi(props: {actions: EditorActions}) {
       <Show when={dialog() === 'open'}>
         <OpenDialog
           actions={props.actions}
-          confirmDiscard={confirmDiscard}
+          ask={ask}
+          afterDiscard={afterDiscard}
           pickFile={() => filePick?.click()}
         />
       </Show>
       <Show when={dialog() === 'saveAs'}>
-        <SaveAsDialog actions={props.actions} />
+        <SaveAsDialog actions={props.actions} ask={ask} />
       </Show>
       <Show when={dialog() === 'play'}>
         <PlayDialog actions={props.actions} />
+      </Show>
+      {/* Last, and in the top layer: a question stands over the dialog
+          that asked it. */}
+      <Show when={question()}>
+        {q => <Ask question={q()} onClose={() => ask(null)} />}
       </Show>
     </div>
   );
@@ -370,7 +389,8 @@ function NewMapDialog(props: {actions: EditorActions}) {
 
 function OpenDialog(props: {
   actions: EditorActions;
-  confirmDiscard: () => boolean;
+  ask: (q: Question) => void;
+  afterDiscard: (then: () => void) => void;
   pickFile: () => void;
 }) {
   const [names, setNames] = createSignal(listMaps());
@@ -391,33 +411,44 @@ function OpenDialog(props: {
               {name}
             </span>
             <button
-              onClick={() => {
-                if (!props.confirmDiscard()) return;
-                const loaded = loadMap(name);
-                if (!loaded) {
-                  showNotice(`could not open "${name}"`);
-                  return;
-                }
-                setDialog(null);
-                props.actions.replaceState(loaded, name);
-                showNotice(`Opened "${name}"`);
-              }}
+              onClick={() =>
+                props.afterDiscard(() => {
+                  const loaded = loadMap(name);
+                  if (!loaded) {
+                    showNotice(`could not open "${name}"`);
+                    return;
+                  }
+                  setDialog(null);
+                  props.actions.replaceState(loaded, name);
+                  showNotice(`Opened "${name}"`);
+                })
+              }
             >
               Open
             </button>
             <button
               onClick={() => {
-                if (!window.confirm(`Delete "${name}"?`)) return;
-                deleteMap(name);
-                // The map on screen just lost its slot: unbind it so Save
-                // asks for a name instead of silently re-creating what was
-                // deleted.
-                if (savedName() === name) {
-                  setSavedName(null);
-                  saveBoundName(null);
-                  setDirtySinceSave(true);
-                }
-                setNames(listMaps());
+                const open = savedName() === name;
+                props.ask({
+                  title: 'Delete this map?',
+                  body:
+                    `“${name}” will be deleted from this browser. This can’t be undone.` +
+                    (open ? ' The map stays open here, unsaved.' : ''),
+                  no: 'Keep it',
+                  yes: 'Delete',
+                  onYes: () => {
+                    deleteMap(name);
+                    // The map on screen just lost its slot: unbind it so
+                    // Save asks for a name instead of silently re-creating
+                    // what was deleted.
+                    if (open) {
+                      setSavedName(null);
+                      saveBoundName(null);
+                      setDirtySinceSave(true);
+                    }
+                    setNames(listMaps());
+                  },
+                });
               }}
             >
               Delete
@@ -427,11 +458,7 @@ function OpenDialog(props: {
       </For>
       <div class="dlg-actions">
         <button onClick={() => setDialog(null)}>Cancel</button>
-        <button
-          onClick={() => {
-            if (props.confirmDiscard()) props.pickFile();
-          }}
-        >
+        <button onClick={() => props.afterDiscard(props.pickFile)}>
           Open file…
         </button>
       </div>
@@ -439,7 +466,10 @@ function OpenDialog(props: {
   );
 }
 
-function SaveAsDialog(props: {actions: EditorActions}) {
+function SaveAsDialog(props: {
+  actions: EditorActions;
+  ask: (q: Question) => void;
+}) {
   const [name, setName] = createSignal(mapName().trim() || 'Untitled');
   // Read the slot list once, on open: it feeds a per-keystroke check.
   const existing = listMaps();
@@ -458,18 +488,24 @@ function SaveAsDialog(props: {actions: EditorActions}) {
       showNotice('A map needs a name');
       return;
     }
-    // Asked of storage, not of the list read when the dialog opened: a
-    // name free a minute ago can have been taken by another tab since.
-    if (
-      n !== savedName() &&
-      hasMap(n) &&
-      !window.confirm(`Replace the saved map “${n}”?`)
-    ) {
-      return;
-    }
     // Only close on a save that landed — a full quota leaves the dialog
     // standing (with the name still typed in it) to try again.
-    if (props.actions.saveToSlot(n)) setDialog(null);
+    const save = (): void => {
+      if (props.actions.saveToSlot(n)) setDialog(null);
+    };
+    // Asked of storage, not of the list read when the dialog opened: a
+    // name free a minute ago can have been taken by another tab since.
+    if (n !== savedName() && hasMap(n)) {
+      props.ask({
+        title: 'Replace that map?',
+        body: `A map called “${n}” is already saved in this browser. Saving this one replaces it.`,
+        no: 'Change name',
+        yes: 'Replace',
+        onYes: save,
+      });
+    } else {
+      save();
+    }
   };
   return (
     <Dialog title="Save map as">
@@ -566,6 +602,77 @@ function PlayDialog(props: {actions: EditorActions}) {
         </button>
       </div>
     </Dialog>
+  );
+}
+
+/**
+ * A yes-or-no on the editor's own card. The browser's confirm() was the
+ * last dialog here that matched nothing on screen.
+ */
+interface Question {
+  title: string;
+  body: string;
+  /** The way back, in stone; Esc answers it too. */
+  no: string;
+  /** The answer the card asks for, in gold. */
+  yes: string;
+  /** Run inside the yes button's own click: Open file… needs that
+   * gesture to be allowed to open the file picker. */
+  onYes: () => void;
+}
+
+/**
+ * A modal <dialog>, like the match's quit question (Hud.tsx): it stands in
+ * the top layer over whichever dialog asked it, and the page under it is
+ * out of reach until it is answered. Closed rather than unmounted on an
+ * answer, so focus goes back to the button that asked; the close event
+ * then clears the question.
+ */
+function Ask(props: {question: Question; onClose: () => void}) {
+  let el: HTMLDialogElement | undefined;
+  return (
+    <dialog
+      class="dlg"
+      aria-labelledby="ed-ask-title"
+      aria-describedby="ed-ask-body"
+      ref={d => {
+        el = d;
+        // Deferred a tick: refs run before Solid puts the element in the
+        // document, and showModal() on a detached dialog throws.
+        queueMicrotask(() => d.isConnected && d.showModal());
+      }}
+      onClose={() => props.onClose()}
+      // The keyboard is the card's while it stands. Stopped here, a key
+      // reaches neither the editor's shortcuts on window (an undo behind
+      // "Discard changes?") nor the Esc that closes the dialog underneath.
+      // Esc still cancels this card: that is the browser's own, after the
+      // event. Ctrl+S and Ctrl+O stay swallowed, as everywhere here.
+      on:keydown={e => {
+        e.stopPropagation();
+        const key = e.key.toLowerCase();
+        if ((e.ctrlKey || e.metaKey) && (key === 's' || key === 'o')) {
+          e.preventDefault();
+        }
+      }}
+    >
+      <h1 id="ed-ask-title">{props.question.title}</h1>
+      <p id="ed-ask-body">{props.question.body}</p>
+      <div class="dlg-actions">
+        <button onClick={() => el?.close()}>{props.question.no}</button>
+        <button
+          class="primary"
+          // showModal() focuses it, so Enter answers yes, as it did in the
+          // browser's confirm().
+          autofocus
+          onClick={() => {
+            el?.close();
+            props.question.onYes();
+          }}
+        >
+          {props.question.yes}
+        </button>
+      </div>
+    </dialog>
   );
 }
 
