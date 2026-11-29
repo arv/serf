@@ -3679,15 +3679,18 @@ export class AiBrain {
   }
 
   /**
-   * Does somebody hold the target's yard — a real force of fighters, of
-   * anyone's but ours, standing within DEFENDER_RADIUS of it where this
-   * seat can see them?
+   * Does anybody hold the target's yard — a fighter of anyone's but ours,
+   * standing within DEFENDER_RADIUS of it where this seat can see him?
    *
-   * A real force is `minSighting` of them, the seat's own line between an
-   * army and an anecdote, and not one man. The case that drew it: two
-   * seats marching on each other at once, both columns at the other's
-   * storehouse and one rival spearman left at home. Turning the whole
-   * column on him handed the rival's raid the race for the other wall.
+   * One man is enough. A first cut waited for `minSighting` of them, the
+   * seat's own line between an army and an anecdote, on the strength of a
+   * single base race: both columns at each other's storehouse, one rival
+   * spearman left at home, and the whole column turned on him while the
+   * rival's raid burned the other wall. The sweeps disagreed. On two
+   * configurations, and on both seed ranges each time, one man holding
+   * the yard read better (paired 26 duels to 16, then 22 to 15). Why was
+   * not measured; the plain reading is that a lone man in the yard is
+   * still killing raiders who will not swing back.
    *
    * `fightOf`, not `combat`, for the reason the last stand gives it: a
    * village sent in under an attack order is somebody holding the yard.
@@ -3695,13 +3698,11 @@ export class AiBrain {
   #yardHeld(world: World, target: Building): boolean {
     const cx = target.x + target.w / 2;
     const cy = target.y + target.h / 2;
-    let seen = 0;
     for (const u of world.units.values()) {
       if (u.dead || u.owner === this.playerId) continue;
       if (fightOf(u) === undefined) continue;
       if (Math.abs(u.x - cx) + Math.abs(u.y - cy) > DEFENDER_RADIUS) continue;
-      if (!this.#vision.canSee(u.x, u.y)) continue;
-      if (++seen >= this.#minSighting) return true;
+      if (this.#vision.canSee(u.x, u.y)) return true;
     }
     return false;
   }

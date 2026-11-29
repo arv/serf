@@ -663,31 +663,18 @@ describe('the yard before the wall', () => {
     expect(brain.warReport().yardFights).toBe(0);
   });
 
-  it('turns off the wall the beat a real force stands in the yard', () => {
+  it('turns off the wall the beat anyone stands in the yard', () => {
     const {world, brain, army, castle} = readyToStorm(DifficultyId.hard);
     brain.decide(world);
     arrive(world, army);
     for (const u of army)
       u.task = {t: UnitTaskKind.raid, buildingId: castle.id};
-    for (let i = 0; i < 3; i++)
-      spawnUnit(world, UnitTypeId.spearman, 1, CASTLE.x + 1 + i, CASTLE.y + 4);
+    // One man: a lone defender is still killing raiders who will not
+    // swing back at him.
+    spawnUnit(world, UnitTypeId.spearman, 1, CASTLE.x + 1, CASTLE.y + 4);
     const order = moves(brain.decide(world)).find(m => m.unitIds.length === 8);
     expect(order).toMatchObject({attack: true, ...door(world)});
     expect(brain.warReport().yardFights).toBe(1);
-  });
-
-  it('a straggler is not a garrison: the raze goes on', () => {
-    // The base race this pins: both armies at each other's storehouse and
-    // one man of theirs left at home. Turning the whole column on him
-    // handed the rival's raid the race.
-    const {world, brain, army, castle} = readyToStorm(DifficultyId.hard);
-    brain.decide(world);
-    arrive(world, army);
-    for (const u of army)
-      u.task = {t: UnitTaskKind.raid, buildingId: castle.id};
-    spawnUnit(world, UnitTypeId.spearman, 1, CASTLE.x + 1, CASTLE.y + 4);
-    expect(moves(brain.decide(world))).toEqual([]);
-    expect(brain.warReport().yardFights).toBe(0);
   });
 
   it('a bandit camp is stormed as it always was', () => {

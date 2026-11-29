@@ -882,8 +882,10 @@ import {REPLAY_VERSION} from './replayVersion';
 // Still 83 after `withdrawWounded` was retired (systems/ai.ts,
 // warBehaviorIdEnum 8): a hard seat no longer steps its wounded out of the
 // line. Brain work again, which playback never runs.
+// Still 83 when one defender became enough to hold the yard
+// (systems/ai.ts #yardHeld): brain work, as above.
 const EXPECTED_VERSION = 83;
-const EXPECTED_HASH = '6e3d8cd8fb308ebbbfb7e21b96724266';
+const EXPECTED_HASH = 'ece7b4cbee366bdf30f6f1905a5bd942';
 
 /**
  * Everything a replay's playback depends on, as raw source:
