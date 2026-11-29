@@ -38,6 +38,7 @@ import {
   buildUnlocked,
   tabForScroll,
 } from './buildMenu';
+import {DIALOG_CSS} from './dialogStyle';
 import {
   EconomyPanel,
   LEDGER_ORDER,
@@ -65,7 +66,7 @@ import {
 } from './icons';
 import {Minimap, type MinimapSource} from './Minimap';
 import * as MinimapMode from './minimapModeEnum.ts';
-import {MissionPanel, continueTarget} from './MissionPanel';
+import {MissionPanel, continueTarget, missionTitle} from './MissionPanel';
 import {buildingName, goodName, seatName, techName} from './names';
 import {SeasonDial, type SeasonSource} from './SeasonDial';
 import {SelectionPanel} from './SelectionPanel';
@@ -131,14 +132,6 @@ import {
   TooltipLayer,
   tooltip,
 } from './tooltip';
-import {
-  CHUNKY_BIG,
-  CHUNKY_GOLD,
-  CHUNKY_STONE,
-  COMIC_LETTERING,
-  WOOD_TOKENS,
-  chunkyButton,
-} from './woodStyle';
 
 type GoodId = Enum<typeof GoodId>;
 type HaulPhase = Enum<typeof HaulPhase>;
@@ -269,20 +262,6 @@ const LEDGER_PEEK_CLOSE_MS = 220;
  * shows it at 260ms), and lifting from that must not also fold or unfold
  * the ledger. */
 const LEDGER_TAP_MAX_MS = 250;
-
-/** The wood-card's grain, URL-encoded for a data: URL. Fractal noise
- * stretched forty-fold along the board reads as long streaks of grain;
- * the matrix turns it into dark wood, see-through where the noise is low,
- * so the plank's own gradient shows between the streaks. */
-const WOOD_GRAIN = encodeURIComponent(
-  `<svg xmlns='http://www.w3.org/2000/svg' width='520' height='260'>` +
-    `<filter id='g'>` +
-    `<feTurbulence type='fractalNoise' baseFrequency='0.004 0.16' numOctaves='3' seed='7' stitchTiles='stitch'/>` +
-    `<feColorMatrix values='0 0 0 0 0.42  0 0 0 0 0.2  0 0 0 0 0.1  2.6 0 0 0 -1.3'/>` +
-    `</filter>` +
-    `<rect width='100%' height='100%' filter='url(#g)' opacity='0.55'/>` +
-    `</svg>`,
-);
 
 export function Hud(props: {
   onSpeed: (speed: number) => void;
@@ -1207,10 +1186,11 @@ export function Hud(props: {
   };
   /** The commission a won campaign card offers to continue to, if any. */
   const nextMission = () => (won() ? continueTarget() : undefined);
-  // The wood cards set their copy in Nunito, which only the start screen's
-  // boards ask for, and index.html declares it font-display: block. A match
-  // entered straight from a link would fetch it when its first card opens,
-  // with the card's words invisible until it lands; ask for it up front.
+  // The dialogs set their copy in Nunito, which only they and the start
+  // screen's boards ask for, and index.html declares it font-display:
+  // block. A match entered straight from a link would fetch it when its
+  // first card opens, with the card's words invisible until it lands; ask
+  // for it up front.
   onMount(() => void document.fonts.load('800 16px Nunito'));
   /**
    * The one end-of-match card on screen. These states can genuinely overlap
@@ -1494,7 +1474,8 @@ export function Hud(props: {
              11     floating touch actions, over the map
              19/20  the tech sheet's scrim and the sheet itself — modal
              30     notices that outrank an open sheet: net trouble
-             35     end-of-match cards, which outrank everything but the
+             35     the dialogs (dialogStyle.ts) — the briefing and the
+                    end-of-match cards — which outrank everything but the
                     layer that must land on them: toasts
              36     the right rail — toasts live in it, and "Replay saved"
                     answers a button on an end card, so it has to read
@@ -2037,99 +2018,10 @@ export function Hud(props: {
         }
         #ui .hud-chat input:focus { border-color: rgba(120, 170, 214, 0.7); }
         #ui .hud-chat input::placeholder { color: rgba(236, 234, 222, 0.45); }
-        /* Fixed rather than absolute: the briefing card uses this class
-           too, and it renders from inside the left rail — an absolute
-           inset: 0 would size it to that column instead of the screen. */
-        .hud-end {
-          position: fixed; inset: 0; display: grid; place-items: center;
-          background: rgba(8, 10, 8, 0.6); pointer-events: auto;
-          /* The match is over: nothing on the HUD, open sheet included,
-             may sit on top of the card that says so. */
-          z-index: 35;
-        }
-        /* Scrolls rather than spilling off a short screen: a won
-           commission's six buttons fold into three rows, and a phone held
-           sideways has under 400px to put them in. */
-        .end-card {
-          padding: 28px min(44px, calc(0.07 * var(--screen-w))) 30px;
-          text-align: center;
-          max-width: min(580px, calc(0.9 * var(--screen-w)));
-          max-height: calc(var(--screen-h) - 24px);
-          overflow-y: auto;
-        }
-        /* The choices at the foot of a card read as one row, and the
-           gutter between them has to be a real number: the tags sit on
-           their own source lines, so the markup leaves no space at all
-           between two buttons, and a won campaign card offers five of
-           them — continue, again, observe, save, watch — shoulder to
-           shoulder.
-           Side margins rather than a flex row on the card, because the
-           buttons are the card's own children beside the copy, and it
-           is inline flow that folds them onto a second line when the
-           row outgrows the screen. The top margin clears the ledge of
-           the row above. */
-        .end-card button { margin: 20px 6px 0; }
-        /* The "really leave?" card — a real <dialog>, so the browser does
-           the modality itself: the page behind goes inert, focus is held
-           to the two buttons, and the scrim is the ::backdrop. #ui's
-           pointer-events:none inherits even into the top layer, so the
-           card opts back in. */
-        #ui dialog.confirm-card {
-          pointer-events: auto;
-          padding: 26px min(36px, calc(0.07 * var(--screen-w)));
-          text-align: center;
-          max-width: min(420px, calc(0.9 * var(--screen-w)));
-        }
-        .confirm-card::backdrop { background: rgba(8, 10, 8, 0.6); }
-        .confirm-actions {
-          display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; margin-top: 22px;
-        }
-
-        /* ——— A board off the signpost ———
-           The start screen's look, carried into the match for the cards
-           that stop it: a plank of the sign's warm wood with its grain,
-           and on it the signpost's own palette, lettering and chunky
-           buttons (woodStyle.ts). The grain is fractal noise stretched
-           along the board rather than the 3D sign's carved bump map.
-           Border-box, so a card's max-width is the whole board and a
-           phone keeps a margin either side. */
-        #ui .wood-card {${WOOD_TOKENS}
-          box-sizing: border-box;
-          color: var(--parchment);
-          font: 800 16px/1.4 'Nunito', system-ui, sans-serif;
-          background:
-            url("data:image/svg+xml,${WOOD_GRAIN}") center / 520px 260px,
-            linear-gradient(#dba373, #c98659);
-          border: 3px solid #8e4f31;
-          border-radius: 18px;
-          box-shadow:
-            inset 0 3px 0 rgba(255, 236, 200, 0.35),
-            inset 0 -6px 0 rgba(110, 52, 26, 0.35),
-            0 6px 0 #6b3620,
-            0 14px 34px rgba(0, 0, 0, 0.45);
-        }
-        #ui .wood-card h1 {${COMIC_LETTERING}
-          margin: 0 0 10px;
-          font-size: 34px;
-          line-height: 1.05;
-          letter-spacing: 0.01em;
-        }
-        #ui .wood-card p { margin: 0; text-shadow: var(--note-drop); }
-        /* Gold is what the card is asking for; .stone marks the other
-           ways out. The size of the signpost's small Play. */
-        #ui .wood-card button {${CHUNKY_BIG}${CHUNKY_GOLD}
-          min-height: 0;
-          font: 400 22px/1.1 var(--comic), sans-serif;
-          padding: 7px 20px 9px;
-          border-radius: 16px;
-        }
-        #ui .wood-card button.stone {${CHUNKY_STONE}}
-        ${chunkyButton('#ui .wood-card button')}
-        /* Ink, not the lettering's cream: cream on the light wood is
-           too faint to say where Enter lands. */
-        #ui .wood-card button:focus-visible {
-          outline: 3px solid var(--ink); outline-offset: 3px;
-        }
+        /* ——— Dialogs ———
+           The briefing, the end cards and the quit question, in the look
+           every dialog shares (dialogStyle.ts). */
+        ${DIALOG_CSS}
 
         /* ——— Progressive layer ———
            One HUD, adapting to what the device can do. Desktop keeps
@@ -3312,142 +3204,162 @@ export function Hud(props: {
       </Show>
 
       <Show when={endCard() === 'gone'}>
-        <div class="hud-end">
-          <div class="wood-card end-card">
+        <div class="dlg-scrim">
+          <div class="dlg">
             <h1>The match is gone</h1>
             <p>
               The server no longer knows this match. A room stands for a few
               minutes after its last player leaves and then winds down, and this
               one has. It can't be resumed.
             </p>
-            <button onClick={() => goto(location.pathname)}>
-              Back to the menu
-            </button>
+            <div class="dlg-actions">
+              <button class="primary" onClick={() => goto(location.pathname)}>
+                Back to the menu
+              </button>
+            </div>
           </div>
         </div>
       </Show>
 
       <Show when={endCard() === 'eliminated'}>
-        <div class="hud-end">
-          <div class="wood-card end-card">
+        <div class="dlg-scrim">
+          <div class="dlg loss">
             <h1>Defeat</h1>
             <p>Your castle has fallen. The valley fights on without you.</p>
-            <button onClick={() => setSpectating(true)}>Watch the rest</button>
-            <button class="stone" onClick={() => setQuitConfirm(true)}>
-              Quit to menu
-            </button>
+            <div class="dlg-actions">
+              <button class="primary" onClick={() => setSpectating(true)}>
+                Watch the rest
+              </button>
+              <button onClick={() => setQuitConfirm(true)}>Quit to menu</button>
+            </div>
           </div>
         </div>
       </Show>
 
       <Show when={endCard() === 'outcome'}>
-        <div class="hud-end">
-          <div class="wood-card end-card">
+        <div class="dlg-scrim">
+          <div class="dlg" classList={{win: won(), loss: !won()}}>
+            <Show when={missionTitle()}>
+              {title => <p class="dlg-eyebrow">{title()}</p>}
+            </Show>
             <h1>{won() ? 'Victory' : 'Defeat'}</h1>
             <p>{outcomeLine()}</p>
-            <Show when={nextMission()}>
-              {next => (
-                <button
-                  onClick={() => {
-                    sessionStorage.removeItem('serf-load-pending');
-                    // The same navigation launch() uses: the next
-                    // mission's recipe as the whole query string — with
-                    // the tier this commission was played at carried
-                    // forward, since a campaign taken up on hard should
-                    // not quietly drop to normal at the end card.
-                    goto(
-                      missionUrl(
-                        next().id,
-                        playersMeta()[myPlayerId()]?.difficulty,
-                      ),
-                    );
-                  }}
-                >
-                  Continue: {next().title}
+            <div class="dlg-actions">
+              <Show when={nextMission()}>
+                {next => (
+                  <button
+                    // A row of its own: the one answer, over the two
+                    // ways out that share the row below it.
+                    class="primary block"
+                    onClick={() => {
+                      sessionStorage.removeItem('serf-load-pending');
+                      // The same navigation launch() uses: the next
+                      // mission's recipe as the whole query string — with
+                      // the tier this commission was played at carried
+                      // forward, since a campaign taken up on hard should
+                      // not quietly drop to normal at the end card.
+                      goto(
+                        missionUrl(
+                          next().id,
+                          playersMeta()[myPlayerId()]?.difficulty,
+                        ),
+                      );
+                    }}
+                  >
+                    Continue: {next().title}
+                  </button>
+                )}
+              </Show>
+              <button
+                // Gold is the card's one answer: a won commission's is
+                // Continue, so Play again steps back to stone beside it.
+                classList={{primary: nextMission() === undefined}}
+                onClick={() => {
+                  sessionStorage.removeItem('serf-load-pending');
+                  if (netMode()) {
+                    // A bare reload rejoins the finished room by seat token
+                    // and lands right back on this screen. Drop the seat and
+                    // host a fresh council instead.
+                    clearSeatStash();
+                    goto(`${location.pathname}?mp=new`);
+                  } else {
+                    // This very URL, from the top — the one navigation that
+                    // means "again" rather than "elsewhere".
+                    goto(location.search, {force: true});
+                  }
+                }}
+              >
+                Play again
+              </button>
+              {/* The way out. No confirmation: the match is decided, so
+                  there is nothing left to abandon — the only thing this
+                  card holds that the menu doesn't is the unsaved replay,
+                  and its button sits right here. */}
+              <button onClick={() => goto(location.pathname)}>
+                Quit to menu
+              </button>
+            </div>
+            {/* The rest are worth having but not what the card is asking:
+                quiet links under a rule, so the buttons above read as the
+                choice and these as extras. */}
+            <div class="dlg-links">
+              {/* The decision is made, but the valley plays on behind this
+                  card — waving it away watches the rest unfold. Solo only:
+                  a multiplayer loss already has its own spectator path, and
+                  a won room is winding down. */}
+              <Show when={!netMode()}>
+                <button onClick={() => setObserving(true)}>
+                  Observe the rest
                 </button>
-              )}
-            </Show>
-            <button
-              // Gold is the card's one answer: a won commission's is
-              // Continue, so Play again steps back to stone beside it.
-              classList={{stone: nextMission() !== undefined}}
-              onClick={() => {
-                sessionStorage.removeItem('serf-load-pending');
-                if (netMode()) {
-                  // A bare reload rejoins the finished room by seat token
-                  // and lands right back on this screen. Drop the seat and
-                  // host a fresh council instead.
-                  clearSeatStash();
-                  goto(`${location.pathname}?mp=new`);
-                } else {
-                  // This very URL, from the top — the one navigation that
-                  // means "again" rather than "elsewhere".
-                  goto(location.search, {force: true});
-                }
-              }}
-            >
-              Play again
-            </button>
-            {/* The decision is made, but the valley plays on behind this
-                card — waving it away watches the rest unfold. Solo only:
-                a multiplayer loss already has its own spectator path, and
-                a won room is winding down. */}
-            <Show when={!netMode()}>
-              <button class="stone" onClick={() => setObserving(true)}>
-                Observe the rest
-              </button>
-            </Show>
-            {/* The recording runs from boot to this moment; saving names
-                it by the clock and files it for the menu's Replays shelf.
-                Solo, the world lives on behind the card, so a later save
-                (from the menu, after observing) simply records more.
-                Multiplayer records on the server, which hands each seat
-                its copy — but only for a decided match, which this card
-                is the proof of. */}
-            <button class="stone" onClick={() => props.onSaveReplay()}>
-              Save replay
-            </button>
-            {/* The other thing to do with the recording: watch it, without
-                filing it. The match just played is staged in a scratch slot
-                and playback opens on it — so the whole game is there to
-                watch back from the first tick whether or not the player
-                wants the file. Solo only: multiplayer's own recording is
-                the server's, handed out for saving, and a room winding
-                down is not a screen to walk away from into playback. */}
-            <Show when={!netMode()}>
-              <button class="stone" onClick={() => props.onWatchReplay()}>
-                Watch replay
-              </button>
-            </Show>
-            {/* The way out. No confirmation: the match is decided, so
-                there is nothing left to abandon — the only thing this
-                card holds that the menu doesn't is the unsaved replay,
-                and its button sits right here. */}
-            <button class="stone" onClick={() => goto(location.pathname)}>
-              Quit to menu
-            </button>
+              </Show>
+              {/* The recording runs from boot to this moment; saving names
+                  it by the clock and files it for the menu's Replays shelf.
+                  Solo, the world lives on behind the card, so a later save
+                  (from the menu, after observing) simply records more.
+                  Multiplayer records on the server, which hands each seat
+                  its copy — but only for a decided match, which this card
+                  is the proof of. */}
+              <button onClick={() => props.onSaveReplay()}>Save replay</button>
+              {/* The other thing to do with the recording: watch it, without
+                  filing it. The match just played is staged in a scratch slot
+                  and playback opens on it — so the whole game is there to
+                  watch back from the first tick whether or not the player
+                  wants the file. Solo only: multiplayer's own recording is
+                  the server's, handed out for saving, and a room winding
+                  down is not a screen to walk away from into playback. */}
+              <Show when={!netMode()}>
+                <button onClick={() => props.onWatchReplay()}>
+                  Watch replay
+                </button>
+              </Show>
+            </div>
           </div>
         </div>
       </Show>
 
       <Show when={endCard() === 'replayOver'}>
-        <div class="hud-end">
-          <div class="wood-card end-card">
+        <div class="dlg-scrim">
+          <div class="dlg">
             <h1>Replay over</h1>
             <p>The recording ends here.</p>
-            <button onClick={() => goto(location.search, {force: true})}>
-              Watch again
-            </button>
-            <button class="stone" onClick={() => goto(location.pathname)}>
-              Back to the menu
-            </button>
+            <div class="dlg-actions">
+              <button
+                class="primary"
+                onClick={() => goto(location.search, {force: true})}
+              >
+                Watch again
+              </button>
+              <button onClick={() => goto(location.pathname)}>
+                Back to the menu
+              </button>
+            </div>
           </div>
         </div>
       </Show>
 
       <Show when={quitConfirm()}>
         <dialog
-          class="wood-card confirm-card"
+          class="dlg"
           aria-labelledby="quit-title"
           // A <dialog> in the DOM is merely closed; modality is asked for.
           // Deferred a tick because refs run before Solid puts the element
@@ -3461,11 +3373,12 @@ export function Hud(props: {
         >
           <h1 id="quit-title">Leave the match?</h1>
           <p>{quitStakes()}</p>
-          <div class="confirm-actions">
-            <button class="stone" onClick={() => setQuitConfirm(false)}>
+          <div class="dlg-actions">
+            <button onClick={() => setQuitConfirm(false)}>
               Stay{hasKeyboard() ? ' (Esc)' : ''}
             </button>
             <button
+              class="primary"
               // showModal() hands focus to the autofocus element, so Enter
               // answers yes — the reflex the native dialog taught.
               autofocus

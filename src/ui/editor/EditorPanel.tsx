@@ -47,6 +47,7 @@ import {
   marginFor,
 } from '../../shared/grid.ts';
 import * as PlayerKind from '../../sim/playerKindEnum.ts';
+import {DIALOG_CSS} from '../dialogStyle';
 
 /**
  * The editor's whole DOM overlay: tool palette on the left, the session
@@ -70,6 +71,10 @@ const GROUP_TITLES: Record<string, string> = {
 
 function EditorUi(props: {actions: EditorActions}) {
   const groups = ['terrain', 'resource', 'height', 'start'] as const;
+  // The dialogs set their copy in Nunito, declared font-display: block —
+  // fetched only when the first one opened, its words would be invisible
+  // until the file landed.
+  onMount(() => void document.fonts.load('800 16px Nunito'));
 
   let filePick: HTMLInputElement | undefined;
   const importFile = (file: File): void => {
@@ -347,10 +352,10 @@ function NewMapDialog(props: {actions: EditorActions}) {
           </For>
         </div>
       </div>
-      <div class="ed-row ed-actions">
+      <div class="dlg-actions">
         <button onClick={() => setDialog(null)}>Cancel</button>
         <button
-          class="active"
+          class="primary"
           onClick={() => {
             setDialog(null);
             props.actions.newMap(size(), players());
@@ -420,7 +425,7 @@ function OpenDialog(props: {
           </div>
         )}
       </For>
-      <div class="ed-row ed-actions">
+      <div class="dlg-actions">
         <button onClick={() => setDialog(null)}>Cancel</button>
         <button
           onClick={() => {
@@ -488,13 +493,11 @@ function SaveAsDialog(props: {actions: EditorActions}) {
         </div>
       </Show>
       <Show when={existing.length > 0}>
-        <div class="ed-dim ed-existing">
-          Already saved: {existing.join(', ')}
-        </div>
+        <div class="ed-dim">Already saved: {existing.join(', ')}</div>
       </Show>
-      <div class="ed-row ed-actions">
+      <div class="dlg-actions">
         <button onClick={() => setDialog(null)}>Cancel</button>
-        <button class="active" onClick={commit}>
+        <button class="primary" onClick={commit}>
           Save
         </button>
       </div>
@@ -512,7 +515,11 @@ function PlayDialog(props: {actions: EditorActions}) {
     <Dialog title="Playtest this map">
       <div class="ed-dim">
         You take seat 1
-        {seats > 1 ? `; seats 2–${String(seats)} play as AI rivals.` : '.'}
+        {seats > 2
+          ? `; seats 2–${String(seats)} play as AI rivals.`
+          : seats === 2
+            ? '; seat 2 plays as an AI rival.'
+            : '.'}
       </div>
       <label class="ed-row">
         Seed
@@ -540,10 +547,10 @@ function PlayDialog(props: {actions: EditorActions}) {
           </button>
         </div>
       </div>
-      <div class="ed-row ed-actions">
+      <div class="dlg-actions">
         <button onClick={() => setDialog(null)}>Cancel</button>
         <button
-          class="active"
+          class="primary"
           onClick={() => {
             const parsed = Number(seed());
             props.actions.play({
@@ -577,21 +584,33 @@ function Dialog(props: {title: string; children?: unknown}) {
     window.addEventListener('keydown', onKey);
     onCleanup(() => window.removeEventListener('keydown', onKey));
   });
+  // The card sits inside its scrim, so a click whose target is the scrim
+  // is not enough to dismiss: a drag that starts in the card (selecting
+  // the typed name) and lets go over the dim clicks the scrim too. Only a
+  // press that both began and ended on the dim itself closes the dialog.
+  let pressedDim = false;
   return (
-    <>
-      <div class="ed-scrim" onClick={() => setDialog(null)} />
+    <div
+      class="dlg-scrim"
+      onPointerDown={e => {
+        pressedDim = e.target === e.currentTarget;
+      }}
+      onClick={e => {
+        if (pressedDim && e.target === e.currentTarget) setDialog(null);
+      }}
+    >
       <div
-        class="ed-dialog panel"
+        class="dlg ed-dialog"
         role="dialog"
         aria-modal="true"
         aria-label={props.title}
         tabindex="-1"
         ref={card}
       >
-        <h3>{props.title}</h3>
+        <h1>{props.title}</h1>
         {props.children as never}
       </div>
-    </>
+    </div>
   );
 }
 
@@ -687,30 +706,25 @@ const STYLE = `
     padding: 9px 16px; pointer-events: none; font-size: 13px; z-index: 36;
   }
 
-  .ed-scrim {
-    position: absolute; inset: 0; background: rgba(8, 9, 8, 0.55);
-    pointer-events: auto; z-index: 19;
+  ${DIALOG_CSS}
+  /* A form rather than a message: the title over left-aligned rows, the
+     rows' own controls in the editor's glass, the answer in the dialog's
+     chunky buttons. */
+  #ui .ed-dialog {
+    display: flex; flex-direction: column; gap: 14px;
+    text-align: left;
+    font-size: 14px;
   }
-  .ed-dialog {
-    position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%);
-    padding: 16px 18px; pointer-events: auto; z-index: 20;
-    display: flex; flex-direction: column; gap: 12px; min-width: 300px;
-  }
-  .ed-dialog h3 {
-    margin: 0; font-size: 15px; color: #e5c469;
-    font-family: Georgia, 'Times New Roman', serif;
-    font-variant: small-caps; letter-spacing: 0.08em;
-  }
-  .ed-row { display: flex; align-items: center; gap: 10px; justify-content: space-between; font-size: 13px; }
+  #ui .ed-dialog h1 { font-size: 30px; text-align: center; margin-bottom: 4px; }
+  #ui .ed-dialog .dlg-actions { margin-top: 10px; }
+  .ed-row { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
   .ed-row input[type=range] { accent-color: #e5c469; flex: 1; }
   .ed-seg { display: flex; gap: 4px; }
-  .ed-actions { justify-content: flex-end; }
-  .ed-dim { font-size: 12px; color: #b6b3a6; }
-  .ed-existing { max-width: 320px; }
+  .ed-dim { font-size: 13px; color: rgba(255, 233, 194, 0.6); }
   .ed-slot { justify-content: flex-start; }
   .ed-slot-name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
-  .ed-slot-name.current { color: #e5c469; }
-  .ed-save-name { width: 170px; }
+  .ed-slot-name.current { color: #f0b54a; }
+  .ed-save-name { width: 190px; }
   .ed-seed {
     font-family: inherit; font-size: 13px; color: #eceade;
     background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14);
