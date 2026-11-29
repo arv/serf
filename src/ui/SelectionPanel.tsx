@@ -90,7 +90,7 @@ function GoodsLine(props: {amounts: GoodAmounts}) {
           <>
             {' '}
             <GoodIcon good={good} size={12} />
-            <span class="num">{n}</span>
+            <span class="num amount">{n}</span>
           </>
         )}
       </For>
@@ -387,6 +387,11 @@ export function SelectionPanel(props: {
            under it never learns that anything happened. */
         .sel-line { min-height: 1.35em; line-height: 1.35; font-size: 12.5px; }
         .sel-line .num { min-width: 2ch; }
+        /* A good's count stands against its own icon. Right-aligned in
+           that slot, a lone digit sat a blank away from its icon and a
+           space from the next good's, and read as the next one's. Only
+           GoodsLine's: "3/10 hauled" keeps the slash still. */
+        .sel-line .num.amount { text-align: left; }
         /* The abbey's study line: one line, always, so a longer tech
            name on a narrow card cannot wrap it into two. */
         .sel-study {
