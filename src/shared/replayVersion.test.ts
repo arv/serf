@@ -874,9 +874,10 @@ import {REPLAY_VERSION} from './replayVersion';
 // 83 for a halted post's rack: the tool waiting on an unmanned post goes to
 // the shelf and home when the post is halted (replayVersion.ts).
 // 84 for a halted site's rack: the post tool a site pre-ordered goes the
-// same way, and a site's shelf is read by evacuation and supply.
+// same way, and a site's shelf is read by evacuation, supply and the
+// Smith's census.
 const EXPECTED_VERSION = 84;
-const EXPECTED_HASH = '71cd5e490d5c43ef2fa1fd3c1577c35b';
+const EXPECTED_HASH = '42fc9fd6a6f8b36705af4ce00d009234';
 
 /**
  * Everything a replay's playback depends on, as raw source:

@@ -2,10 +2,13 @@ import {describe, expect, it} from 'vitest';
 import * as BuildingState from './buildingStateEnum.ts';
 import * as CommandKind from './commandKindEnum.ts';
 import {checkInvariants} from './debug/invariants.ts';
+import {buildingDef} from './defs/buildings.ts';
 import * as BuildingTypeId from './defs/buildingTypeIdEnum.ts';
 import * as GoodId from './defs/goodIdEnum.ts';
+import * as TechId from './defs/techIdEnum.ts';
 import * as UnitTypeId from './defs/unitTypeIdEnum.ts';
 import type {Building} from './entities.ts';
+import {autoForgeIndex} from './systems/production.ts';
 import {
   addBuiltHut,
   addSerf,
@@ -290,6 +293,40 @@ describe('pausing a building', () => {
     expect(site.stock[GoodId.axe] ?? 0).toBe(0);
     expect(site.state).toBe(BuildingState.site);
     expect(checkInvariants(world).violations).toEqual([]);
+  });
+
+  it("the Smith's census counts a halted site's shelved tool as free", () => {
+    // Between the sweep shelving it and the matcher booking it, the axe
+    // sits on the site's shelf, unreserved. A census that read only built
+    // shelves saw the open woodcutter's gap through that window (and for
+    // good with no castle to evacuate to), and an auto Smith with iron and
+    // wood to hand would start a second axe.
+    const world = bareWorld();
+    world.players[0]!.techs.researched.push(TechId.ironworking);
+    addStorehouse(world, 30, 30, {[GoodId.axe]: 0});
+    const smith = placeBuiltBuilding(
+      world,
+      BuildingTypeId.weaponsmith,
+      0,
+      20,
+      30,
+    );
+    const def = buildingDef(smith.type);
+    const axe = def.recipeOptions!.findIndex(
+      o => (o.recipe.outputs[GoodId.axe] ?? 0) > 0,
+    );
+    addBuiltHut(world, 36, 40, false); // open, and short an axe
+    const site = addSite(world, 44, 44);
+    site.inputs[GoodId.axe] = 1;
+    expect(autoForgeIndex(world, smith, def)).toBe(axe); // racked: not free
+
+    tickWorld(world, cmds(pause(site, true)));
+    let guard = 0;
+    while ((site.stock[GoodId.axe] ?? 0) === 0 && guard++ < 100)
+      tickWorld(world, []);
+    expect(site.stock[GoodId.axe]).toBe(1);
+    expect(site.reservedOut[GoodId.axe] ?? 0).toBe(0);
+    expect(autoForgeIndex(world, smith, def)).toBeUndefined();
   });
 
   it('started again, the site orders its post tool back', () => {

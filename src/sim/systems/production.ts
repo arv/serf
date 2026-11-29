@@ -396,6 +396,17 @@ export function autoForgeIndex(
   let larder = 0;
   for (const ob of world.buildings.values()) {
     if (ob.dead || ob.owner !== owner) continue;
+    const stock = ob.stock;
+    const reservedOut = ob.reservedOut;
+    for (let i = 0; i < TOOL_COUNT; i++) {
+      // Tools on a shelf (minus those already promised to a hauler) can
+      // still reach any open post, wherever they sit — a halted site's
+      // shelf included, where its rack's tool waits for the matcher
+      // (emptyHaltedPosts in staffing.ts).
+      const tool = TOOL_GOODS[i]!;
+      const shelf = (stock[tool] ?? 0) - (reservedOut[tool] ?? 0);
+      if (shelf > 0) free[i] = free[i]! + shelf; // adding a clamped zero changes nothing
+    }
     if (ob.state === BuildingState.site) {
       // A site still owed its hammer is a hammer the village lacks.
       if (
@@ -408,20 +419,11 @@ export function autoForgeIndex(
       continue;
     }
     if (ob.state !== BuildingState.built) continue;
-    const stock = ob.stock;
-    const reservedOut = ob.reservedOut;
     larder +=
       Math.max(0, (stock[GoodId.food] ?? 0) - (reservedOut[GoodId.food] ?? 0)) +
       (RATION_OF[ob.type] === GoodId.food
         ? (ob.inputs[GoodId.food] ?? 0) + (ob.inbound[GoodId.food] ?? 0)
         : 0);
-    for (let i = 0; i < TOOL_COUNT; i++) {
-      // Tools on a shelf (minus those already promised to a hauler) can
-      // still reach any open post, wherever they sit.
-      const tool = TOOL_GOODS[i]!;
-      const shelf = (stock[tool] ?? 0) - (reservedOut[tool] ?? 0);
-      if (shelf > 0) free[i] = free[i]! + shelf; // adding a clamped zero changes nothing
-    }
     const tool = TOOL_OF[ob.type];
     if (!tool || ob.paused) continue;
     const worker =
