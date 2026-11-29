@@ -33,6 +33,18 @@ export function yearRing(summer: string, winter: string): string {
   );
 }
 
+/** The color `t` of the way from `a` to `b` (both sRGB hex), as CSS. */
+export function blend(a: number, b: number, t: number): string {
+  const k = Math.min(Math.max(t, 0), 1);
+  let out = 0;
+  for (const shift of [16, 8, 0]) {
+    const x = (a >> shift) & 0xff;
+    const y = (b >> shift) & 0xff;
+    out |= Math.round(x + (y - x) * k) << shift;
+  }
+  return `#${out.toString(16).padStart(6, '0')}`;
+}
+
 /** Minutes and seconds, rounded up: a wait that says 0:00 is over. */
 export function clock(seconds: number): string {
   const s = Math.max(Math.ceil(seconds), 0);

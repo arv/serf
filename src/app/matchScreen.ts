@@ -1386,6 +1386,7 @@ export async function runMatch(
     // fresh every publish where the roster frames are not.
     season: {
       yearAt: () => seasons.yearAt,
+      valley: () => seasons.chart,
       simTick: () => init.reader.tick,
     },
   });

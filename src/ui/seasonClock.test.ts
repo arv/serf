@@ -8,7 +8,7 @@ import {
   YEAR_TICKS,
   iceBears,
 } from '../sim/defs/balance';
-import {clock, dialTurn, yearRing, yearTip} from './seasonClock';
+import {blend, clock, dialTurn, yearRing, yearTip} from './seasonClock';
 
 const S = TICKS_PER_SECOND;
 /** The first tick the ice bears, and the first it no longer does. */
@@ -28,6 +28,15 @@ describe('the season dial', () => {
     expect(yearRing('#0a0', '#fff')).toBe(
       'conic-gradient(from -0.325turn, #0a0 0 65%, #fff 75% 90%, #0a0 100%)',
     );
+  });
+
+  it('blends the globe’s land from grass to snow', () => {
+    expect(blend(0x55a02a, 0xe3ebf4, 0)).toBe('#55a02a');
+    expect(blend(0x55a02a, 0xe3ebf4, 1)).toBe('#e3ebf4');
+    expect(blend(0x000000, 0xffffff, 0.5)).toBe('#808080');
+    // Past either end, it holds there rather than wrapping a channel.
+    expect(blend(0x000000, 0xffffff, 1.5)).toBe('#ffffff');
+    expect(blend(0x000000, 0xffffff, -1)).toBe('#000000');
   });
 
   it('counts down in minutes and seconds, rounding up', () => {
