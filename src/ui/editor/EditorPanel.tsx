@@ -519,7 +519,13 @@ function SaveAsDialog(props: {
           maxLength={40}
           onInput={e => setName(e.currentTarget.value)}
           onKeyDown={e => {
-            if (e.key === 'Enter') commit();
+            if (e.key !== 'Enter') return;
+            // Claimed, or the browser goes on to press whatever holds
+            // focus once this handler is done — and the "Replace that
+            // map?" card commit() can open hands focus to its Replace
+            // button, so the one Enter would ask and answer at once.
+            e.preventDefault();
+            commit();
           }}
         />
       </label>
