@@ -53,7 +53,7 @@ export function staffingSystem(world: World): void {
   handleArrivals(world);
   if (world.tick % REQUEST_INTERVAL === 0) {
     releaseIdlePosts(world);
-    emptyHaltedTowers(world);
+    emptyHaltedPosts(world);
   }
   requestRecruits(world, world.tick % REQUEST_INTERVAL !== 0);
 }
@@ -96,23 +96,42 @@ function releaseIdlePosts(world: World): void {
 
 /**
  * Halted means empty, on every beat and not only on the tick the order was
- * given. The command evicts as it lands, so nothing in a running match makes
- * a halted tower with men on it — but a *save* does: a file written before
- * the lever took the soldiers with it holds towers that are stood down and
- * manned at once, which is the exact contradiction the lever was fixed to
- * stop showing. They stand down on the first sweep after the load.
+ * given. Two things a halted post gives up:
+ *
+ * - a tower's roof. The command evicts as it lands, so nothing in a running
+ *   match makes a halted tower with men on it — but a *save* does: a file
+ *   written before the lever took the soldiers with it holds towers that
+ *   are stood down and manned at once, which is the exact contradiction the
+ *   lever was fixed to stop showing. They stand down on the first sweep
+ *   after the load.
+ * - the tool on its rack. Halting a manned post already frees its tool —
+ *   the resident leaves it on the shelf (unbindWorker) and evacuation
+ *   carries it home. A post halted while it was still waiting for its hand
+ *   held one on the rack instead: the recruit walking over is turned away
+ *   at the door, a halted post calls nobody else, and nothing else moves a
+ *   rack tool to the shelf. Neither the tool demand nor the Smith's census
+ *   counts a halted post, so that axe was out of the economy until the post
+ *   was started again or sold. On the shelf it rides home like the manned
+ *   post's, and starting the post again calls for one through the ordinary
+ *   demand. A sweep rather than the order alone because an axe already in
+ *   a hauler's hands when the halt lands is still set down on the rack.
  *
  * Cheap enough to be worth having as a rule rather than a migration: it is
- * a field test on the buildings that keep a garrison, and it makes "halted
- * tower, empty roof" true by construction rather than by everyone
+ * a field test on the halted buildings, and it makes "halted post, empty
+ * roof, empty rack" true by construction rather than by everyone
  * remembering.
  */
-function emptyHaltedTowers(world: World): void {
+function emptyHaltedPosts(world: World): void {
   for (const b of world.buildings.values()) {
-    if (b.dead || b.state !== BuildingState.built || !b.paused || !b.garrison)
-      continue;
-    if (!buildingDef(b.type).garrison) continue;
-    evictGarrison(world, b, b.garrison);
+    if (b.dead || b.state !== BuildingState.built || !b.paused) continue;
+    if (b.garrison && buildingDef(b.type).garrison)
+      evictGarrison(world, b, b.garrison);
+    const tool = TOOL_OF[b.type];
+    if (tool === undefined) continue;
+    const racked = b.inputs[tool] ?? 0;
+    if (racked <= 0) continue;
+    b.inputs[tool] = 0;
+    b.stock[tool] = (b.stock[tool] ?? 0) + racked;
   }
 }
 

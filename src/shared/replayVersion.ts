@@ -20,6 +20,16 @@
  * directly.
  */
 /**
+ * 83: a halted post holds no tool on its rack (emptyHaltedPosts in
+ * systems/staffing.ts). One halted while still waiting for its hand kept
+ * the tool already delivered to it for as long as it stood halted; now
+ * the staffing sweep puts it on the shelf, evacuation carries it to the
+ * castle, and starting the post again calls for one like any open post.
+ * The halted post's tool is hauled and handed to other posts on new
+ * ticks, so a log that halted such a post stops playing.
+ *
+ * 82's note follows.
+ *
  * 82: the wheat farm keeps the seasons (farmSeasonAt in defs/balance.ts).
  * It cuts wheat only through the harvest, the first 60% of the year, and
  * cuts it at a sheaf every six seconds rather than ten so the year's total
@@ -1506,4 +1516,4 @@
  * runaway-search cap (sim/path.ts, #93) and `unbindWorker` resetting the
  * freed hand to idle (#94).
  */
-export const REPLAY_VERSION = 82;
+export const REPLAY_VERSION = 83;
