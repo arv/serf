@@ -54,7 +54,7 @@ export function staffingSystem(world: World): void {
   handleArrivals(world);
   if (world.tick % REQUEST_INTERVAL === 0) {
     releaseIdlePosts(world);
-    emptyHaltedPosts(world);
+    emptyHaltedTowers(world);
   }
   requestRecruits(world, world.tick % REQUEST_INTERVAL !== 0);
 }
@@ -66,7 +66,10 @@ export function staffingSystem(world: World): void {
  * - the field's winter (postInSeason). Fallow under the snow the farm has
  *   nothing for its farmer to do, so he goes back to the serf pool to haul
  *   and build until the post calls a hand back at the thaw. His scythe
- *   stays on the farm's rack for whoever answers.
+ *   goes on the shelf as any dismissed man's tool does (unbindWorker), and
+ *   evacuation carries it to the castle, where a raid cannot burn it with
+ *   the roof and a halted farm cannot hold it on a peg nobody will take it
+ *   from. The field asks for it back with the thaw (postToolWanted).
  * - a def that dropped its post. Nothing in a running match makes one —
  *   construction already releases the builder when a workerless building
  *   tops out — but a *save* does: the well kept a keeper until that
@@ -75,14 +78,62 @@ export function staffingSystem(world: World): void {
  *   forever, a hand the village paid for and can never use. Written as a
  *   rule rather than a well-shaped migration because the next def to drop
  *   its post should not need a second one.
+ *
+ * And a post that is not asking for its tool (postToolWanted) holds none
+ * on its rack either, however one got there. It goes on the shelf a
+ * dismissed man's goes on, by the same rule and for the same reasons — a
+ * move, not a mint, so nothing is ledgered. Two posts are not asking:
+ *
+ * - a field in its winter: a haul that set out before the snow and lands
+ *   in it, a recruit who reached the door to find the field gone fallow
+ *   and stood down with the scythe still on its peg, a save from the build
+ *   that racked it for the winter.
+ * - a halted post. Halting a manned one frees its tool as it frees the
+ *   man (unbindWorker), but one halted while it still waited for its hand
+ *   held the tool on its rack: the recruit walking over is turned away at
+ *   the door, a halted post calls nobody else, and nothing counts it as
+ *   asking — so the tool was out of the economy until the post was started
+ *   again or sold. Here and not in the pause order, because a tool already
+ *   in a hauler's hands when the halt lands is still set down on the rack.
+ *   Starting the post again asks for one like any open post.
+ *
+ * A halted site gives its post's tool up too. Its rack holds the tool it
+ * pre-ordered for the builder who tops it out (walkDemands), and a halted
+ * frame neither rises nor calls for a builder, so that axe waited for
+ * nobody. A site's shelf is a shelf like a post's: evacuation and the
+ * supply search read it (logistics.ts), and starting the site again orders
+ * the tool through the site's own demand.
+ *
+ * And its borrowed hammer. The seat's hammers are what cap how many frames
+ * rise at once (placeSite), and a halted frame raises nothing, so one that
+ * kept its hammer held a place in that cap for as long as it stood halted.
+ * Halting is the lever for "give me the hands back, something else must
+ * get built", and it gave back the hands and not the hammer. Now the hammer
+ * goes onto the shelf and back on the frame's bill: it leaves the way the
+ * tool does, and starting the site again borrows one with the rest of what
+ * it still owes.
  */
 function releaseIdlePosts(world: World): void {
   for (const b of world.buildings.values()) {
-    if (b.dead || b.state !== BuildingState.built || b.workerId === undefined)
+    if (b.dead) continue;
+    if (b.state === BuildingState.site) {
+      if (b.paused) {
+        shelveRackedTool(b);
+        if (b.siteNeeds) {
+          const lent = shelveRacked(b, GoodId.hammer);
+          if (lent > 0)
+            b.siteNeeds[GoodId.hammer] =
+              (b.siteNeeds[GoodId.hammer] ?? 0) + lent;
+        }
+      }
       continue;
+    }
+    if (b.state !== BuildingState.built) continue;
     const def = buildingDef(b.type);
     const winter = !postInSeason(def, world.tick);
-    if (def.workerKind !== undefined && !winter) continue;
+    if (winter || b.paused) shelveRackedTool(b);
+    if (b.workerId === undefined || (def.workerKind !== undefined && !winter))
+      continue;
     const worker = world.units.get(b.workerId);
     if (!worker || worker.dead) {
       b.workerId = undefined;
@@ -91,66 +142,14 @@ function releaseIdlePosts(world: World): void {
     // Back to the pool means back to idle, and unbindWorker does that for
     // every caller now — see its comment for why a half-finished gather task
     // would otherwise strand the hand for good.
-    unbindWorker(world, worker, winter);
+    unbindWorker(world, worker);
   }
 }
 
-/**
- * Halted means empty, on every beat and not only on the tick the order was
- * given. Three things a halted building gives up:
- *
- * - a tower's roof. The command evicts as it lands, so nothing in a running
- *   match makes a halted tower with men on it — but a *save* does: a file
- *   written before the lever took the soldiers with it holds towers that
- *   are stood down and manned at once, which is the exact contradiction the
- *   lever was fixed to stop showing. They stand down on the first sweep
- *   after the load.
- * - the tool on its rack. Halting a manned post already frees its tool —
- *   the resident leaves it on the shelf (unbindWorker) and evacuation
- *   carries it home. A post halted while it was still waiting for its hand
- *   held one on the rack instead: the recruit walking over is turned away
- *   at the door, a halted post calls nobody else, and nothing else moves a
- *   rack tool to the shelf. Neither the tool demand nor the Smith's census
- *   counts a halted post, so that axe was out of the economy until the post
- *   was started again or sold. On the shelf it rides home like the manned
- *   post's, and starting the post again calls for one through the ordinary
- *   demand. A sweep rather than the order alone because an axe already in
- *   a hauler's hands when the halt lands is still set down on the rack.
- *
- *   A halted site gives it up too. Its rack holds the post's tool it
- *   pre-ordered for the builder who tops it out (walkDemands), and a
- *   halted frame neither rises nor calls for a builder, so that axe waited
- *   for nobody. A site's shelf is a shelf like a post's: evacuation and
- *   the supply search read it (logistics.ts), and starting the site again
- *   orders the tool through the site's own demand.
- * - a site's borrowed hammer. The seat's hammers are what cap how many
- *   frames rise at once (placeSite), and a halted frame raises nothing, so
- *   one that kept its hammer held a place in that cap for as long as it
- *   stood halted. Halting is the lever for "give me the hands back,
- *   something else must get built", and it gave back the hands and not the
- *   hammer. Now the hammer goes onto the shelf and back on the frame's bill:
- *   it leaves the way the tool does, and starting the site again borrows
- *   one with the rest of what it still owes.
- *
- * Cheap enough to be worth having as a rule rather than a migration: it is
- * a field test on the halted buildings, and it makes "halted post, empty
- * roof, empty rack" true by construction rather than by everyone
- * remembering.
- */
-function emptyHaltedPosts(world: World): void {
-  for (const b of world.buildings.values()) {
-    if (b.dead || !b.paused) continue;
-    // Only a built tower ever holds a garrison; a site has no roof to man.
-    if (b.garrison && buildingDef(b.type).garrison)
-      evictGarrison(world, b, b.garrison);
-    const tool = TOOL_OF[b.type];
-    if (tool !== undefined) shelveRacked(b, tool);
-    if (b.state === BuildingState.site && b.siteNeeds) {
-      const lent = shelveRacked(b, GoodId.hammer);
-      if (lent > 0)
-        b.siteNeeds[GoodId.hammer] = (b.siteNeeds[GoodId.hammer] ?? 0) + lent;
-    }
-  }
+/** Off the post's rack and onto its shelf, for evacuation to carry home. */
+function shelveRackedTool(b: Building): void {
+  const tool = TOOL_OF[b.type];
+  if (tool !== undefined) shelveRacked(b, tool);
 }
 
 /** Move what hangs on the rack to the shelf, which evacuation and the
@@ -162,6 +161,28 @@ function shelveRacked(b: Building, good: GoodId): number {
     b.stock[good] = (b.stock[good] ?? 0) + racked;
   }
   return racked;
+}
+
+/**
+ * Halted means empty, on every beat and not only on the tick the order was
+ * given. The command evicts as it lands, so nothing in a running match makes
+ * a halted tower with men on it — but a *save* does: a file written before
+ * the lever took the soldiers with it holds towers that are stood down and
+ * manned at once, which is the exact contradiction the lever was fixed to
+ * stop showing. They stand down on the first sweep after the load.
+ *
+ * Cheap enough to be worth having as a rule rather than a migration: it is
+ * a field test on the buildings that keep a garrison, and it makes "halted
+ * tower, empty roof" true by construction rather than by everyone
+ * remembering.
+ */
+function emptyHaltedTowers(world: World): void {
+  for (const b of world.buildings.values()) {
+    if (b.dead || b.state !== BuildingState.built || !b.paused || !b.garrison)
+      continue;
+    if (!buildingDef(b.type).garrison) continue;
+    evictGarrison(world, b, b.garrison);
+  }
 }
 
 function liveWorker(world: World, b: Building): Unit | undefined {
@@ -303,7 +324,8 @@ function handleArrivals(world: World): void {
       def.workerKind &&
       !liveWorker(world, b) &&
       // Answered a field's call and found it gone fallow while he walked:
-      // stand down, as at a halted post.
+      // stand down, as at a halted post. The scythe he would have taken
+      // down goes to the castle for the winter (releaseIdlePosts).
       postInSeason(def, world.tick)
     ) {
       // The serf takes up the post and becomes this building's worker —

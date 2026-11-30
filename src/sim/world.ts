@@ -1034,7 +1034,7 @@ export function placeSite(
   b.hp = Math.max(1, Math.round(def.hp * 0.2));
   b.siteNeeds = {...def.cost};
   // Every real site borrows a hammer alongside its materials and returns
-  // it at completion (constructionSystem), or while halted (emptyHaltedPosts)
+  // it at completion (constructionSystem), or while halted (releaseIdlePosts)
   // — the loan that caps how many buildings can rise at once. Roads pave
   // themselves and pay no loan.
   if (!def.isRoad && !def.systemOnly) {

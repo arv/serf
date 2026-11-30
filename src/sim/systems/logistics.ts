@@ -57,7 +57,7 @@ import {
   type HaulJob,
   type World,
 } from '../world.ts';
-import {forgeDemandRecipe} from './production.ts';
+import {forgeDemandRecipe, postToolWanted} from './production.ts';
 import {trainingDemand} from './training.ts';
 
 type DemandKind = Enum<typeof DemandKind>;
@@ -352,7 +352,7 @@ function walkDemands(
       walkSiteDemands(world, b, b.siteNeeds, demands);
     // Nothing a site is paid with or makes lands on its shelf, but the
     // post's tool and the borrowed hammer off a halted site's rack do
-    // (emptyHaltedPosts, staffing.ts), and ride home from there like a
+    // (releaseIdlePosts, staffing.ts), and ride home from there like a
     // halted post's tool.
     walkEvacuation(world, b, def, demands, storehouseOf);
     return;
@@ -459,20 +459,13 @@ function walkDemands(
 
   // A tool-gated post standing open calls for its tool (priority 2) —
   // the demand staffing waits on. One at a time, and none while a live
-  // worker holds the post (his tool was consumed when he took it up).
-  const postTool = TOOL_OF[b.type];
-  if (postTool !== undefined && !b.paused) {
-    const w =
-      b.workerId !== undefined ? world.units.get(b.workerId) : undefined;
-    const manned = w !== undefined && !w.dead;
-    const want = manned
-      ? 0
-      : 1 - (b.inputs[postTool] ?? 0) - (b.inbound[postTool] ?? 0);
-    if (want > 0) {
-      hold(postTool, DemandKind.tool);
-      if (!suspended(world, b, postTool))
-        demands.push(demandOf(b, postTool, want, 2));
-    }
+  // worker holds the post (his tool was consumed when he took it up), nor
+  // from a field asleep for the winter: postToolWanted says who is asking.
+  const postTool = postToolWanted(world, b);
+  if (postTool !== undefined) {
+    hold(postTool, DemandKind.tool);
+    if (!suspended(world, b, postTool))
+      demands.push(demandOf(b, postTool, 1, 2));
   }
 
   // Festivals: the abbey sips ale.
@@ -653,7 +646,7 @@ function nearestSupply(
   let bestDist = Infinity;
   for (const b of world.buildings.values()) {
     // Sites too: a halted one's shelf holds the tool and hammer off its
-    // rack (emptyHaltedPosts, staffing.ts), free to the nearest post or
+    // rack (releaseIdlePosts, staffing.ts), free to the nearest post or
     // frame that wants them, as a halted post's tool is. Nothing else ever
     // lands on a site's shelf.
     if (b.dead || b.id === sink.id || b.owner !== sink.owner) continue;
@@ -1055,7 +1048,7 @@ function deliveryTargetFor(
     if (b.dead || b.owner !== owner || b === home) continue;
     if (b.state === BuildingState.site) {
       // Not a halted one: it calls for nothing (walkDemands), and a hammer
-      // set down there would only go straight back out (emptyHaltedPosts).
+      // set down there would only go straight back out (releaseIdlePosts).
       if (!b.paused && (b.siteNeeds?.[good] ?? 0) > (b.inbound[good] ?? 0))
         return b;
       continue;
@@ -1889,7 +1882,7 @@ function deliver(world: World, to: Building, good: GoodId): void {
       // The post's pre-ordered tool: not a construction material — it
       // waits in the rack for the builder-turned-worker (construction
       // completion / staffing consume it from there). On a halted site it
-      // goes on to the shelf and home (emptyHaltedPosts, staffing.ts).
+      // goes on to the shelf and home (releaseIdlePosts, staffing.ts).
       to.inputs[good] = (to.inputs[good] ?? 0) + 1;
       return;
     }
@@ -1907,7 +1900,7 @@ function deliver(world: World, to: Building, good: GoodId): void {
     if (good === GoodId.hammer) {
       // Borrowed, not consumed: the hammer survives in the site's hands
       // and goes back on the shelf at completion — or when the site is
-      // halted, which puts it back on the bill (emptyHaltedPosts). Losing
+      // halted, which puts it back on the bill (releaseIdlePosts). Losing
       // the site is the only way to lose it.
       to.inputs[GoodId.hammer] = (to.inputs[GoodId.hammer] ?? 0) + 1;
       return;

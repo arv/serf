@@ -1532,7 +1532,11 @@ function splitTeamColorGroups(root: THREE.Object3D): void {
     const geo = (o.geometry as THREE.BufferGeometry).clone();
     const index = geo.getIndex();
     const uv = geo.getAttribute('uv');
-    if (!index || !uv) return;
+    if (!uv) return;
+    // An extruded shape — the monument's shield — comes out non-indexed,
+    // its triangles plain runs of three vertices. Skipping those left the
+    // shield in the pack's stock green on every seat's monument.
+    const vertex = (i: number): number => (index ? index.getX(i) : i);
     const inSlot = (i: number): boolean => {
       const u = uv.getX(i);
       const v = uv.getY(i);
@@ -1540,10 +1544,10 @@ function splitTeamColorGroups(root: THREE.Object3D): void {
     };
     const plain: number[] = [];
     const team: number[] = [];
-    for (let i = 0; i < index.count; i += 3) {
-      const a = index.getX(i);
-      const b = index.getX(i + 1);
-      const c = index.getX(i + 2);
+    for (let i = 0; i < (index ?? uv).count; i += 3) {
+      const a = vertex(i);
+      const b = vertex(i + 1);
+      const c = vertex(i + 2);
       // A triangle belongs to the team slot only if it lies wholly inside.
       (inSlot(a) && inSlot(b) && inSlot(c) ? team : plain).push(a, b, c);
     }

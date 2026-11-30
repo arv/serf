@@ -244,6 +244,12 @@ const WARMONGER = {armyAttackSize: 4, attackCooldown: 300, prefersRivals: true};
  * here, and 20 wins both ways for seat 1 at 14_055 unadvised and 11_246
  * marching at four — 2_809 ticks of gap and 7_945 under the bound.
  *
+ * Still 20 when the scythe went home to the castle for the winter instead
+ * of waiting on the farm's rack (replay 83). Re-measured rather than
+ * assumed: seat 1 wins both ways, at 14_638 unadvised and 11_865 marching
+ * at four — both runs some six hundred ticks later than before, and 2_773
+ * ticks of gap and 7_362 under the bound.
+ *
  * What is being asserted is that advice changes the war, not that any
  * particular map does. */
 const FULL_MATCH_SEED = 20;
@@ -798,7 +804,6 @@ describe('the fingerprints', () => {
     sortieWithdrawals: 0,
     outpostDefenses: 0,
     marchRetreats: 0,
-    withdrawn: 0,
     focused: 0,
     scoutFled: 0,
     heralds: 0,
@@ -806,6 +811,7 @@ describe('the fingerprints', () => {
     wipes: 0,
     flanked: 0,
     lastStands: 0,
+    yardFights: 0,
     ...over,
   });
 

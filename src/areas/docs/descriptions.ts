@@ -152,7 +152,7 @@ export const GOOD_DESC: Record<GoodId, string> = {
   [GoodId.pickaxe]:
     'The digging tool, for the quarry and every mine. Wood and stone, never iron, so losing every pick can never lock the mines shut for good.',
   [GoodId.scythe]:
-    'The farmer’s tool. One per farm, handed back if the post is ever dismissed.',
+    'The farmer’s tool. One per farm, handed back if the post is ever dismissed. It spends the winter in the castle while the field lies fallow, and goes back out with the thaw.',
   [GoodId.hammer]:
     'The builder’s tool, loaned rather than owned. Every site borrows one and returns it at the topping-out, or when it is paused, so hammers cap how many roofs rise at once.',
   [GoodId.cauldron]: 'The tool of the bakery and the brewery both.',

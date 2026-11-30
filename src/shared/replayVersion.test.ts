@@ -871,15 +871,28 @@ import {REPLAY_VERSION} from './replayVersion';
 // can end on a different tile, a few ticks later (replayVersion.ts).
 // 82 for the field's year: the wheat farm cuts only in the harvest, at a
 // pace that keeps the year's total, and its farmer leaves for the winter.
-// 83 for a halted post's rack: the tool waiting on an unmanned post goes to
+// 83 for the scythe wintering in the castle rather than on the farm's
+// rack, and the field asking for it back only with the thaw.
+// 84 for dearer carts: a sled takes three wood at the Smith, a barrow two.
+// Still 84 after the march learned to clear the yard (systems/ai.ts
+// `clearYard`, Difficulty.clearsYard): a hard seat attack-moves to a
+// castle's doorstep and turns on the storehouse only once anybody holding
+// the yard is gone. Brain and tier-table work, which playback never runs —
+// the logged orders re-run as they were given. Both files are under
+// src/sim, so the hash moved anyway.
+// Still 84 after `withdrawWounded` was retired (systems/ai.ts,
+// warBehaviorIdEnum 8): a hard seat no longer steps its wounded out of the
+// line. Brain work again, which playback never runs. Still 84 for the
+// measurements written into defs/difficulty.ts beside it: words only.
+// 85 for a halted post's rack: the tool waiting on an unmanned post goes to
 // the shelf and home when the post is halted (replayVersion.ts).
-// 84 for a halted site's rack: the post tool a site pre-ordered goes the
+// 86 for a halted site's rack: the post tool a site pre-ordered goes the
 // same way, and a site's shelf is read by evacuation, supply and the
 // Smith's census.
-// 85 for a halted site's hammer: it goes back on the shelf and the bill,
+// 87 for a halted site's hammer: it goes back on the shelf and the bill,
 // and a halted site takes no re-homed load.
-const EXPECTED_VERSION = 85;
-const EXPECTED_HASH = '648e7df1c0bf4ed0dff2c660c49112b8';
+const EXPECTED_VERSION = 87;
+const EXPECTED_HASH = '192f590a385b4ed97d2a25a01f5e06d0';
 
 /**
  * Everything a replay's playback depends on, as raw source:
