@@ -1088,8 +1088,9 @@ export function buildingDef(id: BuildingTypeId): BuildingDef {
  * tools — gating it is the one thing that could hard-lock a village.
  *
  * The hammer is missing on purpose too: it is a loan, not a hire — every
- * construction site borrows one (siteNeeds) and returns it at completion,
- * so hammers cap how many buildings rise at once. See placeSite/deliver.
+ * construction site borrows one (siteNeeds) and returns it at completion
+ * or while halted, so hammers cap how many buildings rise at once. See
+ * placeSite/deliver/releaseIdlePosts.
  */
 export const TOOL_OF: Partial<Record<BuildingTypeId, GoodId>> = {
   [B.woodcutter]: GoodId.axe,

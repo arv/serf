@@ -154,7 +154,7 @@ export const GOOD_DESC: Record<GoodId, string> = {
   [GoodId.scythe]:
     'The farmer’s tool. One per farm, handed back if the post is ever dismissed. It spends the winter in the castle while the field lies fallow, and goes back out with the thaw.',
   [GoodId.hammer]:
-    'The builder’s tool, loaned rather than owned. Every site borrows one and returns it at the topping-out, so hammers cap how many roofs rise at once.',
+    'The builder’s tool, loaned rather than owned. Every site borrows one and returns it at the topping-out, or when it is paused, so hammers cap how many roofs rise at once.',
   [GoodId.cauldron]: 'The tool of the bakery and the brewery both.',
   [GoodId.rod]:
     'The fisher’s rod. Wood only, so the shore stays reachable for a village with no ore.',

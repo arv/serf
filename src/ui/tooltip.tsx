@@ -443,7 +443,8 @@ const GOOD_DESC: Record<GoodId, string> = {
   [GoodId.axe]: 'Staffs the woodcutter.',
   [GoodId.pickaxe]: 'Staffs the quarry and every mine. No iron.',
   [GoodId.scythe]: 'Staffs the wheat farm.',
-  [GoodId.hammer]: 'Borrowed by a building site, returned when it finishes.',
+  [GoodId.hammer]:
+    'Borrowed by a building site, returned when it finishes or is paused.',
   [GoodId.cauldron]: 'Staffs the bakery and the brewery.',
   [GoodId.rod]: 'Staffs the fishery.',
   [GoodId.sled]: 'Lets a serf haul four at a time in winter.',

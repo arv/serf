@@ -354,6 +354,110 @@ describe('pausing a building', () => {
     expect(checkInvariants(world).violations).toEqual([]);
   });
 
+  /**
+   * The borrowed hammer goes back too. A frame borrows one to rise with,
+   * and the seat's hammers are what cap how many frames rise at once — so
+   * a halted frame that kept its hammer held a place in that cap for as
+   * long as it stood halted. Halting is the lever for "give me the hands
+   * back, something else must get built", and it gave the hands back and
+   * not the hammer: with every hammer out, the next frame could not rise.
+   */
+  it('a halted site lends its hammer to the next frame', () => {
+    const world = bareWorld();
+    addStorehouse(world, 30, 30, {[GoodId.hammer]: 0, [GoodId.wood]: 20});
+    const halted = addSite(world, 44, 44);
+    halted.siteNeeds![GoodId.hammer] = 0; // borrowed, in the frame's hands
+    halted.inputs[GoodId.hammer] = 1;
+    const next = addSite(world, 36, 40);
+    for (let i = 0; i < 3; i++) addSerf(world, 33, 34 + i);
+    tickWorld(world, cmds(pause(halted, true)));
+
+    let guard = 0;
+    while (next.state !== BuildingState.built && guard++ < 6000)
+      tickWorld(world, []);
+    expect(next.state).toBe(BuildingState.built);
+    // ...and the halted frame owes it again, for when it is started.
+    expect(halted.state).toBe(BuildingState.site);
+    expect(halted.siteNeeds![GoodId.hammer]).toBe(1);
+    expect(halted.inputs[GoodId.hammer] ?? 0).toBe(0);
+    expect(halted.stock[GoodId.hammer] ?? 0).toBe(0);
+    expect(checkInvariants(world).violations).toEqual([]);
+  });
+
+  it('a hammer already on the road when the site is halted goes home too', () => {
+    // Why the hammer rides on the sweep and not only on the order: one in
+    // a hauler's hands when the halt lands is still set down in the
+    // frame's (deliver), and comes off the bill there.
+    const world = bareWorld();
+    const castle = addStorehouse(world, 30, 30, {
+      [GoodId.hammer]: 1,
+      [GoodId.axe]: 0,
+    });
+    const site = addSite(world, 44, 44);
+    const serf = addSerf(world, 33, 34);
+    let guard = 0;
+    while (serf.carrying !== GoodId.hammer && guard++ < 1000)
+      tickWorld(world, []);
+    expect(world.jobs.get(serf.jobId!)?.to).toBe(site.id);
+    tickWorld(world, cmds(pause(site, true)));
+    run(world, 1500);
+
+    expect(site.siteNeeds![GoodId.hammer]).toBe(1);
+    expect(site.inputs[GoodId.hammer] ?? 0).toBe(0);
+    expect(site.stock[GoodId.hammer] ?? 0).toBe(0);
+    expect(castle.stock[GoodId.hammer]).toBe(1);
+    expect(checkInvariants(world).violations).toEqual([]);
+  });
+
+  it('started again, the site borrows a hammer back and tops out', () => {
+    const world = bareWorld();
+    const castle = addStorehouse(world, 30, 30, {
+      [GoodId.hammer]: 0,
+      [GoodId.wood]: 20,
+    });
+    const site = addSite(world, 44, 44);
+    site.siteNeeds![GoodId.hammer] = 0;
+    site.inputs[GoodId.hammer] = 1;
+    for (let i = 0; i < 3; i++) addSerf(world, 33, 34 + i);
+    tickWorld(world, cmds(pause(site, true)));
+    let guard = 0;
+    while ((castle.stock[GoodId.hammer] ?? 0) === 0 && guard++ < 2000)
+      tickWorld(world, []);
+    expect(castle.stock[GoodId.hammer]).toBe(1);
+    expect(site.siteNeeds![GoodId.hammer]).toBe(1);
+
+    tickWorld(world, cmds(pause(site, false)));
+    guard = 0;
+    while (site.state !== BuildingState.built && guard++ < 6000)
+      tickWorld(world, []);
+    expect(site.state).toBe(BuildingState.built);
+    // Topped out, it hands the hammer back as every frame does.
+    guard = 0;
+    while ((castle.stock[GoodId.hammer] ?? 0) === 0 && guard++ < 2000)
+      tickWorld(world, []);
+    expect(castle.stock[GoodId.hammer]).toBe(1);
+    expect(checkInvariants(world).violations).toEqual([]);
+  });
+
+  it('a halted site takes no load a hauler is re-homing', () => {
+    // A load whose errand fell through looks for whoever wants it
+    // (deliveryTargetFor). A halted frame calls for nothing, and must not
+    // be found that way either — least of all for a hammer, which its
+    // rack would only send straight back out.
+    const world = bareWorld();
+    const castle = addStorehouse(world, 30, 30, {[GoodId.wood]: 0});
+    const site = addSite(world, 44, 44);
+    tickWorld(world, cmds(pause(site, true)));
+    const serf = addSerf(world, 42, 42);
+    serf.carrying = GoodId.wood;
+
+    let guard = 0;
+    while (serf.carrying !== undefined && guard++ < 2000) tickWorld(world, []);
+    expect(serf.carrying).toBeUndefined();
+    expect(castle.stock[GoodId.wood]).toBe(1);
+    expect(site.siteNeeds![GoodId.wood]).toBe(6);
+  });
+
   it('a rival cannot pause your buildings', () => {
     const world = bareWorld(1, 2);
     addStorehouse(world, 30, 30, {[GoodId.wood]: 0});

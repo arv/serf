@@ -21,6 +21,7 @@ import {builderHasWork} from './construction.ts';
 import {bindWorker, consumePostTool, unbindWorker} from './production.ts';
 import {evictGarrison, releaseSpentTrainingHolds} from './training.ts';
 
+type GoodId = Enum<typeof GoodId>;
 type UnitTypeId = Enum<typeof UnitTypeId>;
 
 const REQUEST_INTERVAL = 25; // ticks between recruitment sweeps
@@ -101,15 +102,30 @@ export function staffingSystem(world: World): void {
  * frame neither rises nor calls for a builder, so that axe waited for
  * nobody. A site's shelf is a shelf like a post's: evacuation and the
  * supply search read it (logistics.ts), and starting the site again orders
- * the tool through the site's own demand. The borrowed hammer beside it is
- * not touched: it is a loan the frame keeps until it is topped out or lost
- * (constructionSystem, deliver).
+ * the tool through the site's own demand.
+ *
+ * And its borrowed hammer. The seat's hammers are what cap how many frames
+ * rise at once (placeSite), and a halted frame raises nothing, so one that
+ * kept its hammer held a place in that cap for as long as it stood halted.
+ * Halting is the lever for "give me the hands back, something else must
+ * get built", and it gave back the hands and not the hammer. Now the hammer
+ * goes onto the shelf and back on the frame's bill: it leaves the way the
+ * tool does, and starting the site again borrows one with the rest of what
+ * it still owes.
  */
 function releaseIdlePosts(world: World): void {
   for (const b of world.buildings.values()) {
     if (b.dead) continue;
     if (b.state === BuildingState.site) {
-      if (b.paused) shelveRackedTool(b);
+      if (b.paused) {
+        shelveRackedTool(b);
+        if (b.siteNeeds) {
+          const lent = shelveRacked(b, GoodId.hammer);
+          if (lent > 0)
+            b.siteNeeds[GoodId.hammer] =
+              (b.siteNeeds[GoodId.hammer] ?? 0) + lent;
+        }
+      }
       continue;
     }
     if (b.state !== BuildingState.built) continue;
@@ -133,11 +149,18 @@ function releaseIdlePosts(world: World): void {
 /** Off the post's rack and onto its shelf, for evacuation to carry home. */
 function shelveRackedTool(b: Building): void {
   const tool = TOOL_OF[b.type];
-  if (tool === undefined) return;
-  const racked = b.inputs[tool] ?? 0;
-  if (racked <= 0) return;
-  b.stock[tool] = (b.stock[tool] ?? 0) + racked;
-  b.inputs[tool] = 0;
+  if (tool !== undefined) shelveRacked(b, tool);
+}
+
+/** Move what hangs on the rack to the shelf, which evacuation and the
+ * supply search read; how many moved. */
+function shelveRacked(b: Building, good: GoodId): number {
+  const racked = b.inputs[good] ?? 0;
+  if (racked > 0) {
+    b.inputs[good] = 0;
+    b.stock[good] = (b.stock[good] ?? 0) + racked;
+  }
+  return racked;
 }
 
 /**
