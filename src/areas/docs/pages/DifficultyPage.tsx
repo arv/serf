@@ -128,6 +128,37 @@ const WAR: Row[] = [
   },
 ];
 
+/**
+ * What a seat knows how to do, as opposed to how big or how soon: the
+ * table's capabilities. Each is a skill one tier has and another lacks,
+ * never a resource or a look through the fog, so these are the rows that
+ * say what `hard` is better at rather than merely more of.
+ */
+const SKILLS: Row[] = [
+  {
+    label: 'Fights your yard before your storehouse',
+    note: 'Without it the army walks straight at your storehouse and keeps swinging at the wall while your soldiers cut it down.',
+    value: (_s, d) => yesNo(d.clearsYard),
+  },
+  {
+    label: 'Marches round the towers it knows of',
+    value: (_s, d) => yesNo(d.flanksTowers),
+  },
+  {
+    label: 'Its archers pick off the man nearest to dying',
+    value: (_s, d) => yesNo(d.micro),
+  },
+  {
+    label: 'Learns from a march you wiped out',
+    note: 'The next march on your castle waits for more men than the one that died there.',
+    value: (_s, d) => yesNo(d.remembersWipes),
+  },
+];
+
+function yesNo(on: boolean): string {
+  return on ? 'yes' : 'no';
+}
+
 const VILLAGE: Row[] = [
   {
     label: 'Hires up to',
@@ -249,6 +280,10 @@ export function DifficultyPage(): JSX.Element {
           against each other, not as absolutes.
         </p>
         <Grid rows={WAR} />
+      </Section>
+
+      <Section title="…what it knows how to do">
+        <Grid rows={SKILLS} />
       </Section>
 
       <Section title="…and how it grows">
