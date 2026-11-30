@@ -165,6 +165,9 @@ export function unassignJob(world: World, job: HaulJob): void {
   // Half-wound is not wound: the next serf to take this job starts the draw
   // from the top rather than inheriting a dead one's progress.
   job.drawUntil = undefined;
+  // The board holds single loads; whoever takes this next pairs them again
+  // on whatever cart he can get (pairAtClaim).
+  unbatch(world, job);
 }
 
 // --- Demand/supply matching ------------------------------------------------
@@ -647,10 +650,10 @@ function nearestSupply(
 
 /**
  * Carts of kind `good` on `owner`'s castle shelf that no walk is counting
- * on. A walk of more than one load is lent the season's cart from booking
- * until its hauler takes it off the shelf (a change of season splits the
- * rest, splitCartLoads); once the cart is in his hands, or his loads are,
- * the walk draws on the shelf no longer.
+ * on. A walk of more than one load is lent the season's cart from the
+ * moment a man takes it (pairAtClaim) until he takes the cart off the shelf
+ * (a change of season splits the rest, splitCartLoads); once the cart is in
+ * his hands, or his loads are, the walk draws on the shelf no longer.
  *
  * A cart in a man's hands is not spare, whatever he is hauling with it: it
  * is not on the shelf for anyone else to take. Counting it lent it to a
@@ -676,6 +679,54 @@ export function spareCarts(world: World, owner: Owner, good: GoodId): number {
     if (hauler?.cart !== good) spare--;
   }
   return spare;
+}
+
+/** `other` moves the same good as `job` from the same door to the same
+ * door, on the same bill: a load that could ride on `job`'s cart. */
+function sameWalk(job: HaulJob, other: HaulJob): boolean {
+  return (
+    other.id !== job.id &&
+    other.from === job.from &&
+    other.to === job.to &&
+    other.good === job.good &&
+    other.repair === job.repair &&
+    other.research === job.research
+  );
+}
+
+/**
+ * A man has just been given `job`. If he has the season's cart in hand, or
+ * there is one on the castle shelf for him (spareCarts), the other loads
+ * waiting on the board along the same walk ride with his, up to the cart's
+ * load. Their reservations carry over, so the source and the destination
+ * are owed exactly what they were, in fewer walks.
+ *
+ * Paired as the walk starts, not as the loads are booked. Booking lent the
+ * cart to a walk that could wait a long while for a man, and it sat on the
+ * shelf, spoken for, while the men who were free walked one load at a time.
+ * Paired here, a cart leaves the shelf only with a man setting out with
+ * it, and the loads paired are all those waiting when he does — however
+ * long they have waited, which is longest when the village is short of
+ * hands and the cart is worth most.
+ */
+function pairAtClaim(world: World, job: HaulJob, serf: Unit): void {
+  const cart = cartFor(world.tick);
+  if (!cart || loadOf(job) >= cart.load) return;
+  if (serf.cart !== cart.good && spareCarts(world, job.owner, cart.good) <= 0)
+    return;
+  // Deleting from a Map while iterating it is defined: the loop never
+  // revisits an entry and never sees one removed ahead of it.
+  for (const other of world.jobs.values()) {
+    if (
+      other.phase !== HaulPhase.open ||
+      !sameWalk(job, other) ||
+      loadOf(job) + loadOf(other) > cart.load
+    )
+      continue;
+    job.count = loadOf(job) + loadOf(other);
+    world.jobs.delete(other.id);
+    if (loadOf(job) >= cart.load) return;
+  }
 }
 
 /** A walk of more than one load needs the season's cart in the hauler's
@@ -813,7 +864,7 @@ function topUpCart(
   if (!cart) return 0;
   // A well gives up a bucket per drawTicks, paid before he is handed the
   // walk's loads (progress); a load folded in after would skip its turn at
-  // the windlass. Walks booked several loads up front still ride.
+  // the windlass. Walks paired before pickup (pairAtClaim) still ride.
   if (buildingDef(from.type).drawTicks !== undefined) return 0;
   const castle = findStorehouse(world, job.owner);
   if (!castle) return 0;
@@ -821,13 +872,8 @@ function topUpCart(
   if (room <= 0) return 0;
   const homeward = castle.id === job.to && from.id !== castle.id;
   const foldable = (other: HaulJob): boolean =>
-    other.id !== job.id &&
     (other.phase === HaulPhase.open || other.phase === HaulPhase.toPickup) &&
-    other.from === from.id &&
-    other.to === job.to &&
-    other.good === job.good &&
-    other.repair === job.repair &&
-    other.research === job.research &&
+    sameWalk(job, other) &&
     loadOf(other) <= room;
   if (hauler.cart !== cart.good) {
     // Carts are kept at the castle: a man at its door with empty hands can
@@ -901,37 +947,8 @@ function createJob(
   const dest = world.buildings.get(to)!;
   source.reservedOut[good] = (source.reservedOut[good] ?? 0) + 1;
   dest.inbound[good] = (dest.inbound[good] ?? 0) + 1;
-  // A serf with a cart — a sled in winter, a wheelbarrow the rest of the
-  // year — takes its load of one good from one door to another in a walk.
-  // So a load wanted along a walk somebody has not set out on yet rides
-  // with it instead of becoming a walk of its own, if there is a cart for
-  // it: a walk of one taking on its second load borrows one, and a cart
-  // already lent to the walk takes the rest of its load for free. The
-  // matcher goes on asking for goods one at a time, and the reservation
-  // above is the same either way.
-  const cart = cartFor(world.tick);
-  if (cart) {
-    let spare: number | undefined;
-    for (const job of world.jobs.values()) {
-      if (
-        job.phase !== HaulPhase.open ||
-        job.good !== good ||
-        job.from !== from ||
-        job.to !== to ||
-        job.priority !== priority ||
-        job.repair !== repair ||
-        job.research !== research ||
-        loadOf(job) >= cart.load
-      )
-        continue;
-      if (loadOf(job) === 1) {
-        spare ??= spareCarts(world, dest.owner, cart.good);
-        if (spare <= 0) continue;
-      }
-      job.count = loadOf(job) + 1;
-      return;
-    }
-  }
+  // One load, one job: loads along the same walk go on a cart together
+  // when a man sets out with them (pairAtClaim), not here.
   world.jobs.set(world.nextJobId, {
     id: world.nextJobId,
     good,
@@ -1292,6 +1309,7 @@ function takeStandingJobs(
     // the same reason).
     let refused: Set<number> | undefined;
     for (const job of jobs) {
+      if (world.jobs.get(job.id) !== job) continue; // rode on another's cart
       // Reservations should make this hold; if they somehow do not, leave
       // the job on the board for reconcile rather than walk a man onto an
       // empty shelf.
@@ -1340,6 +1358,7 @@ function takeStandingJobs(
       serf.path = path;
       serf.pathIdx = 0;
       serf.task = {t: UnitTaskKind.haul};
+      pairAtClaim(world, job, serf);
       fetchCartFirst(world, job, serf);
       if (idle.length === 0) break;
     }
@@ -1518,6 +1537,7 @@ function dispatch(world: World): void {
     hands.push(reach);
   }
   for (const job of open) {
+    if (world.jobs.get(job.id) !== job) continue; // rode on another's cart
     // Taken by takeStandingJobs, which ran above — and counted in `busy`
     // just now, since it has a carrier. Skipping it here is also what
     // keeps it from spending the repair's pull a second time.
@@ -1568,6 +1588,7 @@ function dispatch(world: World): void {
       }
       const job = q[tier]![next[tier]!]!;
       next[tier]!++;
+      if (world.jobs.get(job.id) !== job) continue; // rode on another's cart
 
       const from = world.buildings.get(job.from);
       if (!from) continue; // reconcile will clean it up
@@ -1711,6 +1732,7 @@ function dispatch(world: World): void {
       serf.path = path;
       serf.pathIdx = 0;
       serf.task = {t: UnitTaskKind.haul};
+      pairAtClaim(world, job, serf);
       fetchCartFirst(world, job, serf);
       // And he is bound for this job's destination now, so a load sourced
       // there LATER IN THIS SAME PASS can wait for him like any other
@@ -1952,8 +1974,10 @@ function deliver(world: World, to: Building, good: GoodId): void {
 // --- Reconcile: validate every live job, repair loudly ---------------------
 
 function reconcile(world: World): void {
-  // Direct Map iteration is safe here: abortJob/unassignJob only ever
-  // delete entries, never add, and JS Maps tolerate deletion mid-iteration.
+  // Direct Map iteration is safe here: abortJob only deletes entries, and
+  // JS Maps tolerate deletion mid-iteration. unassignJob can add the single
+  // loads it splits a walk into; the loop reaches them later in this same
+  // pass and checks them like any other job on the board.
   for (const job of world.jobs.values()) {
     const from = world.buildings.get(job.from);
     const to = world.buildings.get(job.to);
@@ -2022,9 +2046,9 @@ function reconcile(world: World): void {
 
 /**
  * The season's cart has changed — the sleds put away for the thaw, the
- * barrows for the snow — and every load booked several to a walk that
- * nobody has yet picked up becomes walks of one again; the board books
- * them onto the new season's cart as it goes. A serf already hauling a
+ * barrows for the snow — and every walk of several loads that nobody has
+ * yet picked up becomes walks of one again; whoever takes them next pairs
+ * them on the new season's cart (pairAtClaim). A serf already hauling a
  * load home finishes the walk he is on. Nothing is reserved or released
  * here: the same goods are spoken for, by more jobs.
  */

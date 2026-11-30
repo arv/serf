@@ -42,6 +42,12 @@ export function checkInvariants(world: World): InvariantReport {
     m[job.good] = (m[job.good] ?? 0) + (job.count ?? 1);
     expectIn.set(job.to, m);
 
+    // Loads go on a cart together when a man takes the walk (pairAtClaim);
+    // a walk nobody has taken holds no cart and is one load.
+    if (job.phase === HaulPhase.open && (job.count ?? 1) > 1) {
+      violations.push(`job ${job.id}: ${job.count} loads with nobody on it`);
+    }
+
     if (job.phase !== HaulPhase.open) {
       const serf =
         job.serfId !== undefined ? world.units.get(job.serfId) : undefined;

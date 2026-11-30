@@ -4,6 +4,7 @@ import {atBuilding} from './arrival.ts';
 import {checkInvariants, checkLedger, countGoods} from './debug/invariants.ts';
 import {
   BARROW_LOAD,
+  MATCHER_INTERVAL,
   ICE_FROM,
   SLED_LOAD,
   cartFor,
@@ -87,40 +88,38 @@ describe('winter', () => {
 describe('sleds', () => {
   it('are what makes a walk of more than one load', () => {
     // No sled at the castle: winter or not, every load is its own walk.
-    const {world, store} = winterSite(0);
-    run(world, 1);
-    expect(world.jobs.size).toBe(8);
+    const {world} = winterSite(0);
+    addFarSerfs(world, 1);
+    takeAllWood(world);
+    expect(woodLoads(world)).toEqual([1, 1, 1, 1, 1, 1]);
     expect(spareCarts(world, 0, GoodId.sled)).toBe(0);
 
-    // One sled: one walk goes four-up, the other two wood go one apiece.
+    // One sled: the first man to set out takes four on it, and the other
+    // two wood go one apiece.
     const one = winterSite(1);
-    run(one.world, 1);
-    const wood = [...one.world.jobs.values()].filter(
-      j => j.good === GoodId.wood,
-    );
-    expect(wood.map(j => j.count ?? 1).sort((a, b) => a - b)).toEqual([
-      1,
-      1,
-      SLED_LOAD,
-    ]);
+    addFarSerfs(one.world, 3);
+    takeAllWood(one.world);
+    expect(woodLoads(one.world)).toEqual([1, 1, SLED_LOAD]);
     expect(spareCarts(one.world, 0, GoodId.sled)).toBe(0);
-    // Booked, not yet fetched: the sled is still on the castle's shelf.
-    expect(store.stock[GoodId.sled]).toBe(0);
+    // Lent, not yet fetched: he is still walking to the castle for it.
     expect(one.store.stock[GoodId.sled]).toBe(1);
     expect(checkInvariants(one.world).violations).toEqual([]);
   });
 
-  it('book a load of one good along one walk as one job', () => {
+  it('pair the loads along one walk when a man takes it', () => {
     const {world, store, site} = winterSite();
     run(world, 1);
+    // Booked a load to a job, with nobody yet to walk them: six wood, and
+    // the hammer and the axe.
+    expect(woodLoads(world)).toEqual([1, 1, 1, 1, 1, 1]);
+    expect(world.jobs.size).toBe(8);
+    expect(spareCarts(world, 0, GoodId.sled)).toBe(2);
 
-    // Six wood is a full sled and two over; the hammer and the axe are one
-    // of each and ride alone. Summer books eight walks for the same site.
-    const wood = [...world.jobs.values()].filter(j => j.good === GoodId.wood);
-    expect(wood.map(j => j.count ?? 1).sort((a, b) => a - b)).toEqual([
-      2,
-      SLED_LOAD,
-    ]);
+    // Six wood is a full sled and two over; the hammer and the axe ride
+    // alone. Summer would walk the same site eight times.
+    addFarSerfs(world, 4);
+    takeAllWood(world);
+    expect(woodLoads(world)).toEqual([2, SLED_LOAD]);
     expect(world.jobs.size).toBe(4);
     // The reservations are the goods', not the walks'.
     expect(store.reservedOut[GoodId.wood]).toBe(6);
@@ -158,17 +157,37 @@ describe('sleds', () => {
 
   it('are unpacked into single walks when the snow goes', () => {
     const {world, store, site} = winterSite();
-    run(world, 1);
-    expect(world.jobs.size).toBe(4);
+    const [serf] = addFarSerfs(world, 1);
+    takeAllWood(world, 1);
+    const walk = world.jobs.get(serf!.jobId!)!;
+    expect(walk.count).toBe(SLED_LOAD);
 
+    // Still walking to the castle for the sled when the thaw comes.
     world.tick = THAW;
     run(world, 1);
     const jobs = [...world.jobs.values()];
     expect(jobs.every(j => (j.count ?? 1) === 1)).toBe(true);
     expect(jobs.filter(j => j.good === GoodId.wood)).toHaveLength(6);
-    expect(jobs.every(j => j.phase === HaulPhase.open)).toBe(true);
+    expect(walk.phase).toBe(HaulPhase.toPickup);
+    expect(jobs.filter(j => j.phase === HaulPhase.open)).toHaveLength(7);
     expect(store.reservedOut[GoodId.wood]).toBe(6);
     expect(site.inbound[GoodId.wood]).toBe(6);
+    expect(checkInvariants(world).violations).toEqual([]);
+  });
+
+  it('are let go with the walk when its man falls before he sets out', () => {
+    // He dies on the way to the castle for the sled: the walk goes back on
+    // the board a load to a job, and the sled was never off the shelf.
+    const {world, store} = winterSite(1);
+    const [serf] = addFarSerfs(world, 1);
+    takeAllWood(world, 1);
+    expect(world.jobs.get(serf!.jobId!)?.count).toBe(SLED_LOAD);
+    killUnit(world, serf!);
+    run(world, MATCHER_INTERVAL);
+    expect(woodLoads(world)).toEqual([1, 1, 1, 1, 1, 1]);
+    expect(spareCarts(world, 0, GoodId.sled)).toBe(1);
+    expect(store.stock[GoodId.sled]).toBe(1);
+    expect(store.reservedOut[GoodId.wood]).toBe(6);
     expect(checkInvariants(world).violations).toEqual([]);
   });
 
@@ -302,6 +321,30 @@ function summerSite(barrows = 2, tick = 0) {
   return {world, store, site, start: countGoods(world)};
 }
 
+/** `n` serfs out at the map's far side, a long walk from the castle and
+ * its carts, so a test can look at a walk between its taking and its cart
+ * leaving the shelf. */
+function addFarSerfs(world: World, n: number) {
+  return Array.from({length: n}, (_, k) => addSerf(world, 70, 60 + k));
+}
+
+/** Tick until no wood waits on the board for a man, or `walks` walks of
+ * wood have been taken. */
+function takeAllWood(world: World, walks = Infinity): void {
+  const taken = () =>
+    [...world.jobs.values()].filter(
+      j => j.good === GoodId.wood && j.phase !== HaulPhase.open,
+    ).length;
+  const waiting = () =>
+    [...world.jobs.values()].some(
+      j => j.good === GoodId.wood && j.phase === HaulPhase.open,
+    );
+  for (let i = 0; i < 20; i++) {
+    run(world, 1);
+    if (taken() >= walks || (taken() > 0 && !waiting())) return;
+  }
+}
+
 function woodLoads(world: World): number[] {
   return [...world.jobs.values()]
     .filter(j => j.good === GoodId.wood)
@@ -324,9 +367,10 @@ describe('the season’s cart', () => {
 });
 
 describe('wheelbarrows', () => {
-  it('book two of one good along one walk as one job', () => {
+  it('pair two of one good along one walk when a man takes it', () => {
     const {world, store, site} = summerSite();
-    run(world, 1);
+    addFarSerfs(world, 8);
+    takeAllWood(world);
     // Six wood on two barrows is two walks of two, and two of one once
     // both barrows are spoken for. Without them it is six walks.
     expect(woodLoads(world)).toEqual([1, 1, BARROW_LOAD, BARROW_LOAD]);
@@ -336,8 +380,20 @@ describe('wheelbarrows', () => {
     expect(checkInvariants(world).violations).toEqual([]);
 
     const none = summerSite(0);
-    run(none.world, 1);
+    addFarSerfs(none.world, 8);
+    takeAllWood(none.world);
     expect(woodLoads(none.world)).toEqual([1, 1, 1, 1, 1, 1]);
+  });
+
+  it('are not lent to a walk until a man takes it', () => {
+    // A load waits on the board for a man, and the barrows wait on the
+    // shelf for whoever sets out first: none is spoken for by a walk that
+    // nobody is walking, while a man who is free walks one load at a time.
+    const {world} = summerSite(1);
+    run(world, 1);
+    expect(spareCarts(world, 0, GoodId.wheelbarrow)).toBe(1);
+    expect(woodLoads(world)).toEqual([1, 1, 1, 1, 1, 1]);
+    expect(checkInvariants(world).violations).toEqual([]);
   });
 
   it('are fetched from the castle, carry two, and go back after', () => {
@@ -404,15 +460,17 @@ describe('wheelbarrows', () => {
   });
 
   it('are not taken at the castle door from a walk they were lent to', () => {
-    // The one barrow is lent to the hut's two wood, booked before any man
-    // is free to walk them, so the site's planks are booked one apiece.
+    // The one barrow is lent to the hut's two wood, taken by a man a long
+    // way off who is walking to the castle for it.
     const world = bareWorld();
     const castle = addStorehouse(world, 30, 30, {});
     castle.stock = {[GoodId.wood]: 10, [GoodId.wheelbarrow]: 1};
     const hut = addBuiltHut(world, 10, 30, false);
     hut.stock[GoodId.wood] = 2;
-    run(world, 1);
-    const lent = [...world.jobs.values()].find(j => j.from === hut.id)!;
+    const [far] = addFarSerfs(world, 1);
+    takeAllWood(world, 1);
+    const lent = world.jobs.get(far!.jobId!)!;
+    expect(lent.from).toBe(hut.id);
     expect(lent.count).toBe(BARROW_LOAD);
     addSite(world, 24, 30);
     run(world, 5);
@@ -568,8 +626,8 @@ describe('the thaw', () => {
 
   it('unpacks the barrows’ walks when the frost comes, and the sleds’ when it goes', () => {
     const summer = summerSite(2, WINTER - 100);
-    for (let i = 0; i < 100 && summer.world.jobs.size === 0; i++)
-      run(summer.world, 1);
+    addFarSerfs(summer.world, 8);
+    takeAllWood(summer.world);
     expect(woodLoads(summer.world)).toEqual([1, 1, 2, 2]);
     while (summer.world.tick <= WINTER) run(summer.world, 1); // the frost
     expect(woodLoads(summer.world)).toEqual([1, 1, 1, 1, 1, 1]);

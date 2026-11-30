@@ -20,13 +20,23 @@
  * directly.
  */
 /**
- * 83: a cart is lent only off the castle shelf (spareCarts in
- * systems/logistics.ts). A barrow in a man's hands no longer counts as
- * spare for a new walk of two, and a man at the castle door no longer takes
- * a barrow a booked walk is coming for. Both had one barrow counted on by
- * two walks, and the walk left without it split back into single loads;
- * now the second walk is booked single to begin with, so loads land on
- * different ticks wherever a cart was in reach.
+ * 83: loads go on a cart together when a man takes the walk, not when
+ * they are booked (pairAtClaim in systems/logistics.ts). The board books
+ * one load to a job; whoever is dealt one, with the season's cart in hand
+ * or a spare one on the castle shelf, takes the other loads waiting along
+ * the same walk with it. Booking had lent a cart to a walk that could wait
+ * a long while for a man, and the cart sat spoken for on the shelf while
+ * the men who were free walked one load at a time. A walk whose man falls
+ * before he sets out goes back on the board a load to a job.
+ *
+ * And a cart is lent only off the shelf (spareCarts): a barrow in a man's
+ * hands no longer counts as spare for another walk, and a man at the
+ * castle door no longer takes one a walk is coming for — one barrow had
+ * been counted on by two walks, and the one left without it split back
+ * into single loads.
+ *
+ * Every haul in cart season can be paired differently and land on a
+ * different tick.
  *
  * 82's note follows.
  *

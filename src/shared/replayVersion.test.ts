@@ -873,9 +873,11 @@ import {REPLAY_VERSION} from './replayVersion';
 // pace that keeps the year's total, and its farmer leaves for the winter.
 // 83 for carts lent only off the castle shelf: a barrow in a man's hands is
 // no longer lent to a second walk, nor one a booked walk is coming for taken
-// at the castle door (replayVersion.ts).
+// at the castle door (replayVersion.ts). Still 83, unreleased, when loads
+// went on a cart together as a man takes the walk rather than as they are
+// booked (pairAtClaim): it rides with 83's carts.
 const EXPECTED_VERSION = 83;
-const EXPECTED_HASH = 'b271ad8f8ab986eb454a60c91725c6f5';
+const EXPECTED_HASH = 'dcef1db673c49605693974000c4e26c4';
 
 /**
  * Everything a replay's playback depends on, as raw source:

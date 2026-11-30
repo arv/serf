@@ -91,8 +91,10 @@ export interface HaulJob {
   serfId?: EntityId;
   /**
    * How many of `good` this one walk moves, when more than one: a cart's
-   * load (cartFor in defs/balance.ts; createJob in systems/logistics.ts). Absent is
-   * one. Every reservation the job holds is held this many times over.
+   * load (cartFor in defs/balance.ts), paired when a man takes the walk
+   * (pairAtClaim in systems/logistics.ts) and topped up at the door. Absent
+   * is one, and a walk nobody has taken is always one. Every reservation
+   * the job holds is held this many times over.
    */
   count?: number;
   /**
