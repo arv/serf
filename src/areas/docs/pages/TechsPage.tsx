@@ -27,10 +27,10 @@ const BRANCH_LABEL: Record<TechBranch, string> = {
  * ship showing its def key to the reader. */
 const MODIFIER_LABEL: Record<ModifierKey, string> = {
   [ModifierKey.farmSpeed]: 'Farms work',
-  [ModifierKey.foodSpeed]: 'The mill and the bakery work',
-  [ModifierKey.forgeSpeed]: 'The Smith works',
+  [ModifierKey.foodSpeed]: 'The mill and the bento kitchen work',
+  [ModifierKey.forgeSpeed]: 'The Swordsmith works',
   [ModifierKey.mineSpeed]: 'Mines work',
-  [ModifierKey.serfSpeed]: 'Serfs and workers walk',
+  [ModifierKey.serfSpeed]: 'Peasants and workers walk',
   [ModifierKey.workSpeed]: 'Everyone works',
   [ModifierKey.militaryHp]: 'Soldiers train with hit points',
   [ModifierKey.fightSpeed]: 'Soldiers and towers fight',
@@ -72,7 +72,7 @@ export function TechsPage(): JSX.Element {
     <>
       <h1>Research</h1>
       <p class="lede">
-        <Prose text="Studied at the Abbey, paid in goods first and time second. Ordering a study writes its bill on the Abbey and the serfs carry the goods there load by load, and the clock below starts only once the last one is in. Like a building site it is pegged out on credit, so a study can be ordered before the castle can pay for it. Three branches, and a tech waits on its prerequisites and nothing else." />
+        <Prose text="Studied at the Pagoda, paid in goods first and time second. Ordering a study writes its bill on the Pagoda and the peasants carry the goods there load by load, and the clock below starts only once the last one is in. Like a building site it is pegged out on credit, so a study can be ordered before the castle can pay for it. Three branches, and a tech waits on its prerequisites and nothing else." />
       </p>
       <For each={TECH_BRANCHES}>
         {branch => (

@@ -5,7 +5,13 @@ import type {MapView} from '../sim/map';
 import * as Terrain from '../sim/terrainEnum.ts';
 import * as TileResource from '../sim/tileResourceEnum.ts';
 import {HeightField} from './heightField';
-import {CHUNK_TILES, ScatterMesh, SHAKE_SECS, shakeCurve} from './scatterMesh';
+import {
+  CHUNK_TILES,
+  ScatterMesh,
+  SHAKE_SECS,
+  shakeCurve,
+  standInMaterial,
+} from './scatterMesh';
 
 // Every sprite in here is painted on a 2D canvas, which node has none of.
 // None of them reaches the instance matrices this file reads.
@@ -13,17 +19,25 @@ import {CHUNK_TILES, ScatterMesh, SHAKE_SECS, shakeCurve} from './scatterMesh';
 // where the groves would be — but a shaking trunk is a GLB tree, so the
 // chop tests need real tree archetypes. Three boxes stand in for them:
 // what those tests read is the instance matrix, not the mesh.
+/** Whether the trees bring a plainer shape to cast their shadows from. */
+let standIns = false;
+
 vi.mock('./assets', () => ({
   glbTrees: (): {
     geometries: THREE.BufferGeometry[];
     material: THREE.Material;
-  } => ({
-    geometries: [
+  } => {
+    const geometries = [
       new THREE.BoxGeometry(0.4, 1, 0.4),
       new THREE.BoxGeometry(0.5, 1, 0.5),
-    ],
-    material: new THREE.MeshBasicMaterial(),
-  }),
+    ];
+    if (standIns) {
+      for (const g of geometries) {
+        g.userData.shadow = new THREE.BoxGeometry(0.3, 1, 0.3);
+      }
+    }
+    return {geometries, material: new THREE.MeshBasicMaterial()};
+  },
   glbRocks: (): null => null,
   glbDoodads: (): null => null,
   glbForest: (): null => null,
@@ -32,7 +46,7 @@ vi.mock('./assets', () => ({
 vi.mock('./spriteTextures', () => ({
   foliageMaterial: (): THREE.Material => new THREE.MeshBasicMaterial(),
   makeBushSprite: (): THREE.Texture => new THREE.Texture(),
-  makeFlowerSprite: (): THREE.Texture => new THREE.Texture(),
+  makeFernSprite: (): THREE.Texture => new THREE.Texture(),
   makeLeafSprite: (): THREE.Texture => new THREE.Texture(),
   makeStalkTexture: (): THREE.Texture => new THREE.Texture(),
 }));
@@ -276,6 +290,47 @@ function swing(
   }
   return out;
 }
+
+describe('ScatterMesh shadows', () => {
+  /** The meshes that draw the pack's two trees, split by what they cast. */
+  function meshes(scatter: ScatterMesh): THREE.InstancedMesh[] {
+    return scatter.group.children as THREE.InstancedMesh[];
+  }
+
+  it('casts a tree from its plainer shape, which the picture skips', () => {
+    standIns = true;
+    const all = meshes(build(loneGroveMap()));
+    standIns = false;
+    const casters = all.filter(m => m.material === standInMaterial);
+    expect(casters.length).toBeGreaterThan(0);
+    for (const caster of casters) {
+      // The tree it stands in for throws no shadow of its own, and the two
+      // draw from one buffer: felling or shaking one is both.
+      const tree = all.find(
+        m => m !== caster && m.instanceMatrix === caster.instanceMatrix,
+      )!;
+      expect(tree.castShadow).toBe(false);
+      expect(caster.castShadow).toBe(true);
+      expect(caster.count).toBe(tree.count);
+      // Nothing of it in the picture, all of it again afterwards.
+      const count = caster.count;
+      const hooks = caster as unknown as {
+        onBeforeRender(): void;
+        onAfterRender(): void;
+      };
+      hooks.onBeforeRender();
+      expect(caster.count).toBe(0);
+      hooks.onAfterRender();
+      expect(caster.count).toBe(count);
+    }
+  });
+
+  it('leaves a shape that brought no stand-in to cast for itself', () => {
+    const all = meshes(build(loneGroveMap()));
+    expect(all.some(m => m.material === standInMaterial)).toBe(false);
+    expect(all.some(m => m.castShadow)).toBe(true);
+  });
+});
 
 describe('shakeCurve', () => {
   it('is still while the axe is falling and once the ring dies', () => {

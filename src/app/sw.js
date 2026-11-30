@@ -126,7 +126,7 @@ async function serveDocument(request) {
 
 /** The families that belong in the asset cache — build/swPlugin.ts's
  * ASSET_PREFIXES, duplicated because this file takes no imports. */
-const ASSET_FAMILIES = ['/models/', '/audio/'];
+const ASSET_FAMILIES = ['/models/', '/audio/', '/textures/'];
 
 async function serveAsset(request) {
   const shell = await caches.open(SHELL_CACHE);

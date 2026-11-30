@@ -182,7 +182,7 @@ export class WaterMesh {
             // where the bed shows through instead.
             float g = vnoise(p * 5.2 + vec2(uTime * 0.15, -uTime * 0.11));
             float shimmer = smoothstep(0.82, 0.99, g) * smoothstep(0.12, 0.45, d01);
-            totalEmissiveRadiance += vec3(0.62, 0.82, 0.86) * shimmer * 0.11;
+            totalEmissiveRadiance += vec3(0.62, 0.82, 0.86) * shimmer * 0.035;
           }`,
         );
     };

@@ -1,0 +1,26 @@
+{
+  "grass": {
+    "file": "grass-e0f5204c6ab7.avif",
+    "width": 1024,
+    "height": 1024,
+    "painted": "868743f9b686"
+  },
+  "soil": {
+    "file": "soil-b1dfed363fbd.avif",
+    "width": 1024,
+    "height": 1024,
+    "painted": "fadf9a8dd3e5"
+  },
+  "stone": {
+    "file": "stone-3e3011724901.avif",
+    "width": 512,
+    "height": 512,
+    "painted": "bf6b0b1e2223"
+  },
+  "surfaces": {
+    "file": "surfaces-d998e5b2692e.avif",
+    "width": 256,
+    "height": 3072,
+    "painted": "423999483b68"
+  }
+}

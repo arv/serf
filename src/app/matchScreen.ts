@@ -17,6 +17,7 @@ import {Butterflies} from '../render/butterflies';
 import {loadCharacterAssets, serfSole} from '../render/characters';
 import {FogOfWar} from '../render/fogOfWar';
 import {Footprints} from '../render/footprints';
+import {FrameMeter} from '../render/frameMeter';
 import {batteryFramePacer} from '../render/framePacer';
 import {GhostPlacement} from '../render/ghost';
 import {GrassField} from '../render/grassField';
@@ -54,6 +55,7 @@ import {
   selectedBuilding,
   setAdminState,
   setDebugJobs,
+  setFrameReading,
   setInvariantViolations,
   setOutcome,
   setSimTick,
@@ -1299,6 +1301,7 @@ export async function runMatch(
   // A skipped frame does nothing at all — every update below is time-based,
   // so play continues at full speed, drawn less often.
   const pacer = batteryFramePacer();
+  const meter = new FrameMeter();
   // The loop renders through a context the teardown is about to drop, so it
   // has to be the first thing that stops — one more frame after dispose
   // would be drawing into nothing.
@@ -1430,6 +1433,8 @@ export async function runMatch(
     arrows.update(speed() === 0 ? 0 : dt);
     // Everything above has had its say about this camera; draw it.
     renderer.render();
+    const reading = meter.drawn(now);
+    if (reading) setFrameReading(reading);
     // Last: the frame's queued cues become at most a couple dozen voices.
     audioFrame(now);
     frame = requestAnimationFrame(loop);

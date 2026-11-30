@@ -53,7 +53,7 @@ export function BasicsPage(): JSX.Element {
       </p>
       <Section title="Opening">
         <Stats>
-          <Stat label="Serfs">{START_SERFS}</Stat>
+          <Stat label="Peasants">{START_SERFS}</Stat>
           <Stat label="Beds">
             {BUILDING_DEFS[BuildingTypeId.storehouse].housing}, in the castle
           </Stat>
@@ -64,14 +64,14 @@ export function BasicsPage(): JSX.Element {
       </Section>
       <Section title="People">
         <Stats>
-          <Stat label="A serf costs">{HIRE_SERF_COST} silver</Stat>
+          <Stat label="A peasant costs">{HIRE_SERF_COST} silver</Stat>
           <Stat label="…and walks in after">{fmtSecs(HIRE_SERF_TICKS)}</Stat>
           <Stat label="Hires waiting at once">{HIRE_QUEUE_CAP}</Stat>
           <Stat label="A lost worker returns after">
             {fmtSecs(WORKER_RESPAWN_TICKS)}
           </Stat>
           <Stat label="Training queue">{TRAIN_QUEUE_CAP}</Stat>
-          <Stat label="Smith queue">{FORGE_QUEUE_CAP}</Stat>
+          <Stat label="Swordsmith queue">{FORGE_QUEUE_CAP}</Stat>
         </Stats>
       </Section>
       {/* The one rule about construction that is not a per-building number,
@@ -132,15 +132,15 @@ export function BasicsPage(): JSX.Element {
           </Stat>
         </Stats>
       </Section>
-      <Section title="Ale">
+      <Section title="Sake">
         <Stats>
-          <Stat label="A festival lasts">{fmtSecs(FESTIVAL_DURATION)}</Stat>
+          <Stat label="A matsuri lasts">{fmtSecs(FESTIVAL_DURATION)}</Stat>
           <Stat label="While it runs, everyone works and every soldier fights">
             ×{FESTIVAL_SPEEDUP} faster
           </Stat>
-          <Stat label="The abbey keeps">{ABBEY_ALE_CAP} ale</Stat>
+          <Stat label="The pagoda keeps">{ABBEY_ALE_CAP} sake</Stat>
           <Stat label="Each training hall's cask holds">
-            {BARRACKS_ALE_CAP} ale
+            {BARRACKS_ALE_CAP} sake
           </Stat>
           <Stat label="A soldier who drinks trains">
             ×{ALE_TRAIN_SPEEDUP} faster

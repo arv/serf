@@ -6,16 +6,14 @@ import * as BuildingTypeId from '../sim/defs/buildingTypeIdEnum.ts';
 import {playMin, playMax, type MapView} from '../sim/map';
 import * as Terrain from '../sim/terrainEnum.ts';
 import * as TileResource from '../sim/tileResourceEnum.ts';
-import {makeGroundTexture} from './groundTexture';
+import {groundMaterial} from './groundTexture';
 import type {HeightField} from './heightField';
+import {meadowAt, meadowColor, soilAt} from './meadow';
 import {vnoise} from './noise';
 import {
   bankMoss,
   earthTrail,
   goldOre,
-  grassGold,
-  grassLush,
-  grassOlive,
   ironOre,
   peakSnow,
   riverbed,
@@ -143,8 +141,8 @@ export const TERRAIN_CHUNK_TILES = 16;
  * lush -> olive -> sun-dried gold patches; banks darken into moss, ground
  * near buildings is trampled to earth. Trails and roads ride on top as
  * ribbons threaded between neighboring path tiles (see pathRibbon), not as
- * filled squares. Micro layer: a generated blade-speckle detail texture
- * multiplied over everything.
+ * filled squares. Micro layer: painted grass and earth laid over it all,
+ * blended by how bare each vertex is (groundTexture.ts).
  */
 /** One square of the ground: a mesh indexing its own quads out of the
  * shared lattice, and the vertex block those quads span. */
@@ -162,6 +160,9 @@ export class TerrainMesh {
   readonly group = new THREE.Group();
   #chunks: TerrainChunk[] = [];
   #colorAttr: THREE.BufferAttribute;
+  /** Per vertex: how bare, and how much of it is a natural earth patch. */
+  #groundAttr: THREE.BufferAttribute;
+  #soil: Float32Array;
   #geometry: THREE.PlaneGeometry;
   /** #geometry.attributes.position, memoized — see #paintVertex. */
   #pos?: THREE.BufferAttribute | THREE.InterleavedBufferAttribute;
@@ -224,6 +225,12 @@ export class TerrainMesh {
     const count = pos.count;
     this.#colorAttr = new THREE.BufferAttribute(new Float32Array(count * 3), 3);
     this.#geometry.setAttribute('color', this.#colorAttr);
+    this.#groundAttr = new THREE.BufferAttribute(
+      new Float32Array(count * 2),
+      2,
+    );
+    this.#geometry.setAttribute('aGround', this.#groundAttr);
+    this.#soil = new Float32Array(count);
 
     this.#warpX = new Float32Array(count);
     this.#warpZ = new Float32Array(count);
@@ -249,22 +256,15 @@ export class TerrainMesh {
       this.#pathWarpX[v] = ribbonWarpX(x, z);
       this.#pathWarpZ[v] = ribbonWarpZ(x, z);
       this.#pathWidth[v] = ribbonWidth(x, z);
-      // Meadow patches at three scales.
-      this.#meadow[v] =
-        vnoise(51, x, z, 9) * 0.5 +
-        vnoise(53, x, z, 3.4) * 0.34 +
-        vnoise(57, x, z, 1.2) * 0.16;
+      this.#meadow[v] = meadowAt(x, z);
+      this.#soil[v] = soilAt(x, z);
       this.#speck[v] = 0.92 + hash2(v, 977) * 0.16;
     }
     this.#geometry.computeVertexNormals();
 
     this.repaintAll();
 
-    const material = new THREE.MeshLambertMaterial({
-      vertexColors: true,
-      map: makeGroundTexture(play),
-    });
-    this.#buildChunks(material);
+    this.#buildChunks(groundMaterial());
   }
 
   /**
@@ -313,6 +313,7 @@ export class TerrainMesh {
           geo.setAttribute(name, geometry.attributes[name]!);
         }
         geo.setAttribute('color', this.#colorAttr);
+        geo.setAttribute('aGround', this.#groundAttr);
         geo.setIndex(new THREE.BufferAttribute(index, 1));
         const mesh = new THREE.Mesh(geo, material);
         mesh.receiveShadow = true;
@@ -376,9 +377,11 @@ export class TerrainMesh {
     for (let v = 0; v < pos.count; v++) this.#paintVertex(v);
     // A full range keeps any partial ranges queued earlier in the same frame
     // from downgrading this repaint to a partial upload (three merges ranges).
-    this.#colorAttr.clearUpdateRanges();
-    this.#colorAttr.addUpdateRange(0, this.#colorAttr.array.length);
-    this.#colorAttr.needsUpdate = true;
+    for (const attr of [this.#colorAttr, this.#groundAttr]) {
+      attr.clearUpdateRanges();
+      attr.addUpdateRange(0, attr.array.length);
+      attr.needsUpdate = true;
+    }
   }
 
   /**
@@ -435,7 +438,9 @@ export class TerrainMesh {
     for (const v of dirtyVerts) this.#paintVertex(v);
 
     this.#uploadRuns(this.#colorAttr, dirtyVerts);
+    this.#uploadRuns(this.#groundAttr, dirtyVerts);
     this.#colorAttr.needsUpdate = true;
+    this.#groundAttr.needsUpdate = true;
   }
 
   /**
@@ -527,6 +532,8 @@ export class TerrainMesh {
     this.#uploadRuns(pos as THREE.BufferAttribute, dirtyVerts);
     this.#uploadRuns(normalAttr as THREE.BufferAttribute, dirtyVerts);
     this.#uploadRuns(this.#colorAttr, dirtyVerts);
+    this.#uploadRuns(this.#groundAttr, dirtyVerts);
+    this.#groundAttr.needsUpdate = true;
     pos.needsUpdate = true;
     normalAttr.needsUpdate = true;
     this.#colorAttr.needsUpdate = true;
@@ -554,7 +561,8 @@ export class TerrainMesh {
         prev = v;
         continue;
       }
-      attr.addUpdateRange(runStart * 3, (prev - runStart + 1) * 3);
+      const n = attr.itemSize;
+      attr.addUpdateRange(runStart * n, (prev - runStart + 1) * n);
       if (v === undefined) break;
       runStart = v;
       prev = v;
@@ -642,6 +650,11 @@ export class TerrainMesh {
     const tile = tileIdx(tx, tz, size);
     const cls = this.#tileClass[tile];
     const y = this.#vertY[v]!;
+    // How bare the vertex is, and how much of that is a natural patch.
+    // Anything laid over a patch (a path, spoil) takes the patch back out,
+    // so its own color shows.
+    let bare = 1;
+    let worn = 0;
 
     if (cls === CLASS_WATER) {
       c.copy(COL.bed).lerp(
@@ -649,10 +662,10 @@ export class TerrainMesh {
         Math.min(Math.max((-y - 0.2) * 1.4, 0), 1) * 0.75,
       );
     } else {
-      // Meadow: lush -> olive -> sun-dried gold.
       const m = this.#meadow[v]!;
-      if (m < 0.52) c.copy(COL.lush).lerp(COL.olive, m / 0.52);
-      else c.copy(COL.olive).lerp(COL.gold, (m - 0.52) / 0.48);
+      meadowColor(m, c);
+      bare = cls === CLASS_ROCK ? 0.85 : 0;
+      worn = cls === CLASS_ROCK ? 0 : this.#soil[v]!;
       // Border-ridge rock is stone all the way down: the altitude pass
       // below paints its peaks anyway, but the cliff feet the shore ease
       // pulls low would otherwise read as walkable green slope.
@@ -661,6 +674,8 @@ export class TerrainMesh {
       if (y > 0.9) {
         const rocky = Math.min((y - 0.9) / 0.55, 1);
         c.lerp(m < 0.5 ? COL.rock : COL.rockDark, rocky * 0.9);
+        bare = Math.max(bare, rocky);
+        worn *= 1 - rocky;
         if (y > 1.95) c.lerp(COL.snow, Math.min((y - 1.95) / 0.45, 1) * 0.85);
       }
       // Trampled ground near buildings — pulled back where spoil is going
@@ -668,8 +683,20 @@ export class TerrainMesh {
       // ate the rust clean out of an iron mine's ground: what should have
       // read as ore read as more mud.
       const sa = this.#tileSpoilAmt[tile]!;
-      const e = this.#tileEarth[tile]!;
-      if (e > 0) c.lerp(COL.earth, e * 0.7 * (1 - sa * 0.62));
+      // Broken up, so it doesn't end in a square round the footprint.
+      const e =
+        this.#tileEarth[tile]! > 0
+          ? Math.min(
+              1,
+              this.#tileEarth[tile]! *
+                Math.max(0, vnoise(71, x, z, 0.8) * 2.2 - 0.25),
+            )
+          : 0;
+      if (e > 0) {
+        c.lerp(COL.earth, e * 0.7 * (1 - sa * 0.62));
+        bare = Math.max(bare, e * 0.9);
+        worn *= 1 - e;
+      }
       // Spoil: waste thrown out of a quarry or a mine, in the colour of
       // what it digs. Weaker than a deposit — this is rubble scattered on
       // worked ground, not the seam itself — and laid before the deposit
@@ -683,12 +710,18 @@ export class TerrainMesh {
         // the most dust, which is what dry ground does.
         const blot = Math.min(1, 0.42 + this.#meadow[v]! * 1.15);
         c.lerp(SPOIL_COL[sp]!, SPOIL_MIX[sp]! * sa * blot);
+        bare = Math.max(bare, sa * 0.9);
+        worn *= 1 - sa;
       }
       // Deposits tint the rocky ground (never on the rim — it carries none).
       const dep = this.#tileDeposit[tile];
       if (dep === 1) c.lerp(COL.iron, 0.5);
       else if (dep === 2) c.lerp(COL.silver, 0.45);
       else if (dep === 3) c.lerp(COL.goldOre, 0.45);
+      if (dep !== 0) {
+        bare = Math.max(bare, 0.9);
+        worn = 0;
+      }
     }
 
     // Banks sink into dark moss; anything below the waterline goes murky.
@@ -713,21 +746,25 @@ export class TerrainMesh {
         c.lerp(COL.trail, trail * 0.94);
         // The middle of a trail is walked barest; the fringe keeps some turf.
         c.lerp(COL.earth, trail * trail * 0.32);
+        bare = Math.max(bare, trail);
+        worn *= 1 - trail;
       }
       const road = ribbonStrength(DIST.road, ROAD_HALF * wob);
-      if (road > 0) c.lerp(COL.road, road);
+      if (road > 0) {
+        c.lerp(COL.road, road);
+        bare = Math.max(bare, road);
+        worn *= 1 - road;
+      }
     }
 
     const s = this.#speck[v]!;
     this.#colorAttr.setXYZ(v, c.r * s, c.g * s, c.b * s);
+    this.#groundAttr.setXY(v, bare, worn);
   }
 }
 
 /** Palette colors used by the vertex painter, built once. */
 const COL = {
-  lush: new THREE.Color(grassLush),
-  olive: new THREE.Color(grassOlive),
-  gold: new THREE.Color(grassGold),
   earth: new THREE.Color(trampledEarth),
   moss: new THREE.Color(bankMoss),
   bed: new THREE.Color(riverbed),

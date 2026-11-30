@@ -18,7 +18,7 @@ export const CREAM = '#fff4dc';
 /** The palette as custom properties, declared on each root that wears the
  * look; everything below reads them. */
 export const WOOD_TOKENS = `
-  --comic: 'Lilita One';
+  --comic: 'Hiragino Mincho ProN', 'Yu Mincho', 'Palatino Linotype', Georgia;
   --ink: ${INK};
   --cream: ${CREAM};
   /* Small text on the wood, over a soft drop of ink. */
@@ -32,8 +32,8 @@ export const WOOD_TOKENS = `
  * drop below is the same ink again. Sized in em, so it scales with the
  * font-size the caller sets. */
 export const COMIC_LETTERING = `
-  font-family: var(--comic), sans-serif;
-  font-weight: 400;
+  font-family: var(--comic), serif;
+  font-weight: 800;
   color: var(--cream);
   -webkit-text-stroke: 0.18em var(--ink);
   paint-order: stroke fill;

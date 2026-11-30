@@ -15,11 +15,12 @@ import {GrassField} from '../../render/grassField';
 import {HeightField} from '../../render/heightField';
 import {MarginMesh} from '../../render/marginMesh';
 import {Mist} from '../../render/mist';
+import {grassOlive} from '../../render/palette';
 import {GameRenderer} from '../../render/renderer';
-import {crossedQuads, ScatterMesh} from '../../render/scatterMesh';
+import {fernFronds, ScatterMesh, tuftQuads} from '../../render/scatterMesh';
 import {
   foliageMaterial,
-  makeFlowerSprite,
+  makeFernSprite,
   makeButterflySprite,
   makeGrassSprite,
 } from '../../render/spriteTextures';
@@ -851,7 +852,7 @@ export async function startSignpost(
   );
   // The meadow sways; the trees are too sturdy to.
   sway(grass.mesh, 0.035);
-  for (const m of scatter.meshesOf('flower')) sway(m, 0.03);
+  for (const m of scatter.meshesOf('fern')) sway(m, 0.03);
   for (const m of scatter.meshesOf('reed')) sway(m, 0.05);
   const keep = [...world.buildings.values()].find(
     b => b.type === BuildingTypeId.storehouse,
@@ -1269,7 +1270,7 @@ export async function startSignpost(
       }
   };
   /**
-   * Grass and flowers at the rock's foot, either side of the list: the
+   * Grass and ferns at the rock's foot, either side of the list: the
    * valley's own clumps, bigger, so the rock stands in the meadow rather
    * than on a lawn. Kept out from in front of the list — the list is drawn
    * over the valley, so a blade there would show behind the writing.
@@ -1281,7 +1282,7 @@ export async function startSignpost(
     const fz = Math.cos(face);
     /** Half the list's width, and a hair. */
     const clear = (LIST_W * ROCK_WIDTH) / rockW / 2 + 0.08;
-    // [side, out past the list's edge, off the face, size, flower]
+    // [side, out past the list's edge, off the face, size, fern]
     const clumps: [number, number, number, number, boolean][] = [
       [-1, 0.1, 0.3, 1.2, false],
       [-1, 0.45, 0.45, 1.0, true],
@@ -1289,33 +1290,36 @@ export async function startSignpost(
       [1, 0.5, 0.25, 1.1, false],
     ];
     const grassN = clumps.filter(c => !c[4]).length;
+    const tussock = foliageMaterial(makeGrassSprite());
+    // The sprite is painted pale, to take the ground's color.
+    tussock.color.set(grassOlive).multiplyScalar(1.9);
     const grassMesh = new THREE.InstancedMesh(
-      crossedQuads(0.62, 0.42),
-      foliageMaterial(makeGrassSprite()),
+      tuftQuads(0.5, 0.34),
+      tussock,
       grassN,
     );
-    const flowerMesh = new THREE.InstancedMesh(
-      crossedQuads(0.5, 0.4),
-      foliageMaterial(makeFlowerSprite()),
+    const fernMesh = new THREE.InstancedMesh(
+      fernFronds(),
+      foliageMaterial(makeFernSprite()),
       clumps.length - grassN,
     );
     const put = new THREE.Object3D();
     let g = 0;
     let f = 0;
-    clumps.forEach(([side, out, off, size, flower], k) => {
+    clumps.forEach(([side, out, off, size, fern], k) => {
       const l = side * (clear + out);
       const x = at.x + fx * off + fz * l;
       const z = at.z + fz * off - fx * l;
-      put.position.set(x, heights.at(x, z) + (flower ? 0.18 : 0.2) * size, z);
+      put.position.set(x, heights.at(x, z) - 0.01, z);
       put.rotation.set(0, k * 1.3, 0);
       put.scale.setScalar(size);
       put.updateMatrix();
-      if (flower) flowerMesh.setMatrixAt(f++, put.matrix);
+      if (fern) fernMesh.setMatrixAt(f++, put.matrix);
       else grassMesh.setMatrixAt(g++, put.matrix);
     });
-    renderer.scene.add(grassMesh, flowerMesh);
+    renderer.scene.add(grassMesh, fernMesh);
     sway(grassMesh, 0.04);
-    sway(flowerMesh, 0.03);
+    sway(fernMesh, 0.03);
   };
   const findRockSpot = (): {x: number; z: number; y: number; face: number} => {
     const size = mapSize;
@@ -2180,8 +2184,8 @@ export async function startSignpost(
   const loop = (now: number): void => {
     if (stopped) return;
     raf = requestAnimationFrame(loop);
-    // At most one frame in flight — see GameRenderer.gpuReady — and at
-    // most MENU_FPS of them, except while something is on the move.
+    // Never far ahead of the GPU — see GameRenderer.gpuReady — and at
+    // most MENU_FPS frames a second, except while something is on the move.
     if (!renderer.gpuReady() || !pacer.due(now, tweens.size > 0)) return;
     const dt = Math.min((now - last) / 1000, 0.05);
     if (!still) {

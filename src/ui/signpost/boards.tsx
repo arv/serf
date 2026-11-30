@@ -258,9 +258,9 @@ export function SkirmishBoard(props: {
             />
           </div>
           <div class="field">
-            <label>Bandits</label>
+            <label>Brigands</label>
             <Seg
-              label="Bandits"
+              label="Brigands"
               options={ON_OFF}
               value={props.bandits}
               onPick={on => props.onBandits(on)}

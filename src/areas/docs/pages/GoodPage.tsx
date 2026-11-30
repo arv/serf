@@ -100,7 +100,7 @@ function ConsumerLine(props: {entry: ConsumerRef}): JSX.Element {
           <DocLink href={buildingHref(BuildingTypeId.abbey)}>
             {buildingName(BuildingTypeId.abbey)}
           </DocLink>{' '}
-          to hold a festival. Everyone works, and every soldier and tower fights
+          to hold a matsuri. Everyone works, and every soldier and tower fights
           ×{FESTIVAL_SPEEDUP} faster while it runs, once{' '}
           <DocLink href={techHref(TechId.festivals)}>
             {techName(TechId.festivals)}
@@ -127,7 +127,7 @@ function ConsumerLine(props: {entry: ConsumerRef}): JSX.Element {
         </li>
       );
     case 'hire':
-      return <li>Hires a serf ({HIRE_SERF_COST} silver each)</li>;
+      return <li>Hires a peasant ({HIRE_SERF_COST} silver each)</li>;
     case 'siteLoan':
       return (
         <li>

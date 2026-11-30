@@ -21,6 +21,7 @@ import type {
   PlayerSnap,
   TechSnap,
 } from '../protocol/messages';
+import type {FrameReading} from '../render/frameMeter';
 import type {Enum} from '../shared/enum.ts';
 import type {BuildingTypeId} from '../sim/defs/buildings';
 import type {GoodAmounts} from '../sim/defs/goods';
@@ -508,6 +509,11 @@ export function toggleMuted(): void {
   writeAudioPrefs();
 }
 
+/** The frame meter's latest reading; null until the match has drawn for
+ * long enough to have one. */
+export const [frameReading, setFrameReading] =
+  createSignal<FrameReading | null>(null);
+
 /** Debug overlay (backquote). */
 export const [debugOpen, setDebugOpen] = createSignal(false);
 export const [debugJobs, setDebugJobs] = createSignal<JobSnap[]>([]);
@@ -566,6 +572,7 @@ export function resetMatchState(): void {
   setChatOpen(false);
   setOutcome({state: MatchState.playing});
   setAdminState({enabled: true, raidsEnabled: true, instantBuild: false});
+  setFrameReading(null);
   setDebugOpen(false);
   setDebugJobs([]);
   setInvariantViolations([]);

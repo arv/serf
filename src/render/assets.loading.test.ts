@@ -27,8 +27,8 @@ describe('menu asset loading', () => {
     const assets = await import('./assets');
     await assets.loadMenuAssets();
     const menuFiles = loadAsync.mock.calls.map(([url]) => url as string);
-    expect(menuFiles).toContain('/models/kaykit/building_castle_green.gltf');
-    expect(menuFiles.filter(url => url.includes('/building_'))).toHaveLength(1);
+    // Buildings are modelled in code, so the menu fetches none.
+    expect(menuFiles.filter(url => url.includes('/building_'))).toHaveLength(0);
     expect(menuFiles.some(url => url.includes('weapons/'))).toBe(false);
     expect(assets.makeGlbBuilding(BuildingTypeId.storehouse)).not.toBeNull();
     expect(assets.makeGlbBuilding(BuildingTypeId.house)).toBeNull();
@@ -85,7 +85,7 @@ describe('menu asset loading', () => {
     expect(assets.makeGlbBuilding(BuildingTypeId.house)).not.toBeNull();
     expect(
       loadAsync.mock.calls.filter(([url]) =>
-        String(url).includes('building_castle'),
+        String(url).includes('rock_single_A'),
       ),
     ).toHaveLength(1);
   });
@@ -136,8 +136,7 @@ describe('menu asset loading', () => {
     vi.useFakeTimers();
     try {
       loadAsync.mockImplementation(async (url: string) => {
-        if (url.endsWith('building_castle_green.gltf'))
-          throw new Error('offline');
+        if (url.endsWith('rock_single_B.gltf')) throw new Error('offline');
         return model();
       });
       const assets = await import('./assets');
@@ -147,14 +146,14 @@ describe('menu asset loading', () => {
       await vi.runAllTimersAsync();
       await failed;
       const treeLoads = loadAsync.mock.calls.filter(([url]) =>
-        String(url).endsWith('tree_single_A.gltf'),
+        String(url).endsWith('rock_single_A.gltf'),
       ).length;
       loadAsync.mockImplementation(async () => model());
       await assets.loadMenuAssets();
       expect(assets.makeGlbBuilding(BuildingTypeId.storehouse)).not.toBeNull();
       expect(
         loadAsync.mock.calls.filter(([url]) =>
-          String(url).endsWith('tree_single_A.gltf'),
+          String(url).endsWith('rock_single_A.gltf'),
         ),
       ).toHaveLength(treeLoads);
     } finally {

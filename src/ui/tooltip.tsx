@@ -425,26 +425,29 @@ export function CostLine(props: {
 /** Names live in names.ts (the icon layer needs them too); the flavor text
  * lives here. */
 const GOOD_DESC: Record<GoodId, string> = {
-  [GoodId.water]: 'From the well. Wheat farms, the bakery, the brewery.',
-  [GoodId.wheat]: 'From wheat farms. Milled to flour, brewed to ale.',
-  [GoodId.wood]: 'From woodcutters. Most buildings and every Smith recipe.',
+  [GoodId.water]:
+    'From the well. Rice farms, the bento kitchen, the sake brewery.',
+  [GoodId.wheat]: 'From paddy fields. Milled to white rice, brewed to sake.',
+  [GoodId.wood]:
+    'From woodcutters. Most buildings and every Swordsmith recipe.',
   [GoodId.stone]: 'From the quarry. Heavy buildings; roads with Masonry.',
   [GoodId.iron]:
-    'From the iron mine. Every Smith recipe but the bow, rod and pickaxe.',
+    'From the iron mine. Every Swordsmith recipe but the yumi, rod and pickaxe.',
   [GoodId.silver]: 'From the silver mine. Recruits and research.',
   [GoodId.gold]: 'From the gold mine. Monument and Gilded Arms.',
-  [GoodId.sword]: 'Arms one knight.',
-  [GoodId.spear]: 'Arms one spearman.',
+  [GoodId.sword]: 'Arms one samurai.',
+  [GoodId.spear]: 'Arms one ashigaru.',
   [GoodId.bow]: 'Arms one archer.',
   [GoodId.ale]:
-    'From the brewery. Abbey festivals; faster training with Ale Rations.',
-  [GoodId.flour]: 'From the mill. Bakery only.',
-  [GoodId.food]: 'From the bakery or the fishery. Training and miner rations.',
+    'From the sake brewery. Pagoda matsuri; faster training with Sake Rations.',
+  [GoodId.flour]: 'From the mill. Bento Kitchen only.',
+  [GoodId.food]:
+    'From the bento kitchen or the fishery. Training and miner rations.',
   [GoodId.axe]: 'Staffs the woodcutter.',
   [GoodId.pickaxe]: 'Staffs the quarry and every mine. No iron.',
-  [GoodId.scythe]: 'Staffs the wheat farm.',
+  [GoodId.scythe]: 'Staffs the paddy field.',
   [GoodId.hammer]: 'Borrowed by a building site, returned when it finishes.',
-  [GoodId.cauldron]: 'Staffs the bakery and the brewery.',
+  [GoodId.cauldron]: 'Staffs the bento kitchen and the sake brewery.',
   [GoodId.rod]: 'Staffs the fishery.',
 };
 
@@ -483,9 +486,9 @@ function recipeText(recipe: Recipe): string {
 
 const BUILDING_FLAVOR: Partial<Record<BuildingTypeId, string>> = {
   [BuildingTypeId.abbey]:
-    'Research and festivals. A study’s goods are carried here first.',
+    'Research and matsuri. A study’s goods are carried here first.',
   [BuildingTypeId.barracks]:
-    'Trains knights and spearmen. Archers train at the Archery Range.',
+    'Trains samurai and ashigaru. Archers train at the Archery Range.',
   [BuildingTypeId.archeryRange]: 'Trains archers, on its own queue.',
   [BuildingTypeId.guardTower]: `Holds ${BUILDING_DEFS[BuildingTypeId.guardTower].garrison?.capacity ?? 0} archers, at ×${BUILDING_DEFS[BuildingTypeId.guardTower].garrison?.damageMult ?? 1} damage and +${BUILDING_DEFS[BuildingTypeId.guardTower].garrison?.rangeBonus ?? 0} range. They cannot be shot back at, though the tower can. Villagers stand in when no archer is free.`,
   [BuildingTypeId.house]: `+${BUILDING_DEFS[BuildingTypeId.house].housing} beds. Nobody lives in it.`,
@@ -565,12 +568,12 @@ const CLASS_INFO: Record<UnitClass, {beats: UnitClass; losesTo: UnitClass}> = {
 
 const UNIT_FLAVOR: Partial<Record<UnitTypeId, string>> = {
   [UnitTypeId.serf]: 'Hauls goods and raises buildings.',
-  [UnitTypeId.worker]: 'A serf at a post, living at his building.',
+  [UnitTypeId.worker]: 'A peasant at a post, living at his building.',
   [UnitTypeId.knight]: 'Slow, armored, lethal up close.',
   [UnitTypeId.spearman]: 'Fast and cheap. Runs archers down.',
   [UnitTypeId.archer]: 'Outranges heavy armor.',
   [UnitTypeId.bandit]: 'Raider infantry.',
-  [UnitTypeId.banditArcher]: 'Raider bow.',
+  [UnitTypeId.banditArcher]: 'Raider yumi.',
   [UnitTypeId.marauder]: 'Raider heavy.',
 };
 
@@ -716,8 +719,8 @@ export function StudyTip(props: {study: ActiveStudy}) {
         }
       >
         <div class="tip-desc">
-          Serfs are carrying its goods to the {abbey()}; the reading starts when
-          the last load lands.
+          Peasants are carrying its goods to the {abbey()}; the reading starts
+          when the last load lands.
         </div>
         <div class="tip-line tip-cost">
           <b>Carried in:</b>

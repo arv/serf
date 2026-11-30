@@ -141,7 +141,7 @@ const ROWS: Row[] = [
   {owner: 1, label: 'Player 2 · red'},
   {owner: 2, label: 'Player 3 · blue'},
   {owner: 3, label: 'Player 4 · gold'},
-  {owner: BANDIT, label: 'Bandits · stock'},
+  {owner: BANDIT, label: 'Brigands · stock'},
 ];
 
 function makeLabel(

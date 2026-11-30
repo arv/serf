@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {Painting, pick, random, rgb, blend} from './paintKit';
 
 /**
  * Hand-"painted" vegetation sprites, drawn on canvases at boot. Alpha-tested
@@ -46,28 +47,72 @@ function blade(
   ctx.fill();
 }
 
-/** A clump of grass blades fanning out from the bottom center. */
+/**
+ * A tussock: many thin blades fanning up from the bottom. Painted pale and
+ * nearly neutral, dark at the root, so each clump takes its hue from the
+ * ground it is tinted with and grows out of it.
+ */
 export function makeGrassSprite(): THREE.Texture {
-  return canvasTexture(128, ctx => {
-    const baseY = 126;
-    for (let i = 0; i < 11; i++) {
-      const t = i / 10;
-      const baseX = 34 + t * 60 + (Math.random() - 0.5) * 10;
-      const lean = (t - 0.5) * 70 + (Math.random() - 0.5) * 22;
-      const h = 55 + Math.random() * 55;
-      const dry = Math.random() < 0.3;
-      blade(
-        ctx,
-        baseX,
-        baseY,
-        baseX + lean,
-        baseY - h,
-        7 + Math.random() * 5,
-        dry ? '#77802f' : '#527c26',
-        dry ? '#ddc665' : '#a8cc4d',
+  const art = new Painting(256);
+  const next = random(0x6a55);
+  const root = rgb(0x46543a);
+  const tips = [0xf4f6bc, 0xdde8a4, 0xc4d890, 0xfaf0b0].map(rgb);
+  const dry = rgb(0xf0d490);
+  const count = 58;
+  for (let i = 0; i < count; i++) {
+    // The back of the clump first, dimmer.
+    const light = 0.35 + 0.65 * (i / count);
+    const at = (next() - 0.5) * 2;
+    const x = 128 + at * 62;
+    const tall = (215 - Math.abs(at) * 95) * (0.45 + next() * 0.55);
+    const lean = at * 70 + (next() - 0.5) * 60;
+    const tip = next() < 0.08 ? dry : pick(next, tips);
+    art.blade(
+      x,
+      2,
+      Math.max(6, Math.min(250, x + lean)),
+      Math.min(250, 8 + tall),
+      6.5 + next() * 3.5,
+      1.2,
+      root,
+      blend(root, tip, light),
+      1,
+      -at * 18 + (next() - 0.5) * 22,
+    );
+  }
+  return art.texture({cutout: 0.5});
+}
+
+/** One fern frond seen flat: leaflets in pairs up a stem, shorter to the
+ * tip. */
+export function makeFernSprite(): THREE.Texture {
+  const art = new Painting(256);
+  const next = random(0xfe49);
+  const shade = rgb(0x213a17);
+  const sun = rgb(0x6c8a32);
+  art.blade(128, 2, 128, 232, 6, 1.5, rgb(0x33451a), rgb(0x76903a));
+  const pairs = 17;
+  for (let i = 0; i < pairs; i++) {
+    const t = i / (pairs - 1);
+    const y = 18 + t * 214;
+    const long = 22 + Math.sin(Math.PI * (0.15 + t * 0.82)) * 80;
+    for (const side of [-1, 1]) {
+      const angle =
+        Math.PI / 2 - side * (1.12 - t * 0.35 + (next() - 0.5) * 0.14);
+      const color = blend(shade, sun, 0.2 + t * 0.55 + next() * 0.25);
+      art.leaf(
+        128 + (Math.cos(angle) * long) / 2,
+        y + (Math.sin(angle) * long) / 2,
+        long,
+        8 + (1 - t) * 9,
+        angle,
+        color,
+        blend(color, sun, 0.5),
       );
     }
-  });
+  }
+  art.leaf(128, 238, 30, 10, Math.PI / 2, sun);
+  return art.texture({cutout: 0.5});
 }
 
 /** A spray of slender drooping leaves around a node point. */
@@ -181,49 +226,6 @@ export function makeBushSprite(): THREE.Texture {
       ctx.moveTo(x, baseY + 4);
       ctx.lineTo(x + (Math.random() - 0.5) * 6, baseY - 14);
       ctx.stroke();
-    }
-  });
-}
-
-/** A little cluster of wildflowers: thin stems topped with chunky painted
- * blossoms — meadow doodads, drawn in the same hand as the grass. */
-export function makeFlowerSprite(): THREE.Texture {
-  return canvasTexture(128, ctx => {
-    const baseY = 126;
-    const blooms: [string, string][] = [
-      ['#f5f0dc', '#e8ddb0'], // oxeye white
-      ['#f0c342', '#d89c2a'], // buttercup gold
-      ['#d96a5a', '#b84a42'], // poppy red
-    ];
-    for (let i = 0; i < 6; i++) {
-      const t = i / 5;
-      const baseX = 34 + t * 60 + (Math.random() - 0.5) * 12;
-      const lean = (t - 0.5) * 34 + (Math.random() - 0.5) * 16;
-      const h = 52 + Math.random() * 46;
-      const tipX = baseX + lean;
-      const tipY = baseY - h;
-      // Stem, thinner than a grass blade.
-      blade(ctx, baseX, baseY, tipX, tipY, 4, '#4f7c2a', '#7ba03c');
-      // Blossom: a ring of petal blobs around a bright heart.
-      const [petal, shade] = blooms[i % blooms.length]!;
-      const r = 7 + Math.random() * 4;
-      for (let p = 0; p < 5; p++) {
-        const a = (p / 5) * Math.PI * 2 + Math.random() * 0.4;
-        ctx.fillStyle = p % 2 === 0 ? petal : shade;
-        ctx.beginPath();
-        ctx.arc(
-          tipX + Math.cos(a) * r * 0.8,
-          tipY + Math.sin(a) * r * 0.7,
-          r * 0.55,
-          0,
-          Math.PI * 2,
-        );
-        ctx.fill();
-      }
-      ctx.fillStyle = '#8a5a20';
-      ctx.beginPath();
-      ctx.arc(tipX, tipY, r * 0.32, 0, Math.PI * 2);
-      ctx.fill();
     }
   });
 }

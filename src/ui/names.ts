@@ -33,14 +33,14 @@ export function techDesc(id: TechId): string {
 }
 
 const UNIT_NAMES: Record<UnitTypeId, string> = {
-  [UnitTypeId.serf]: 'Serf',
+  [UnitTypeId.serf]: 'Peasant',
   [UnitTypeId.worker]: 'Worker',
-  [UnitTypeId.knight]: 'Knight',
-  [UnitTypeId.spearman]: 'Spearman',
-  [UnitTypeId.archer]: 'Archer',
-  [UnitTypeId.bandit]: 'Bandit',
-  [UnitTypeId.banditArcher]: 'Bandit Archer',
-  [UnitTypeId.marauder]: 'Marauder',
+  [UnitTypeId.knight]: 'Samurai',
+  [UnitTypeId.spearman]: 'Spear Ashigaru',
+  [UnitTypeId.archer]: 'Yumi Archer',
+  [UnitTypeId.bandit]: 'Brigand',
+  [UnitTypeId.banditArcher]: 'Brigand Archer',
+  [UnitTypeId.marauder]: 'Oni Brute',
 };
 
 export function unitName(unit: UnitTypeId): string {
@@ -54,14 +54,14 @@ export function unitName(unit: UnitTypeId): string {
  * caller can hand over whatever it happens to be holding.
  */
 const UNIT_PLURALS: Record<UnitTypeId, string> = {
-  [UnitTypeId.serf]: 'Serfs',
+  [UnitTypeId.serf]: 'Peasants',
   [UnitTypeId.worker]: 'Workers',
-  [UnitTypeId.knight]: 'Knights',
-  [UnitTypeId.spearman]: 'Spearmen',
-  [UnitTypeId.archer]: 'Archers',
-  [UnitTypeId.bandit]: 'Bandits',
-  [UnitTypeId.banditArcher]: 'Bandit Archers',
-  [UnitTypeId.marauder]: 'Marauders',
+  [UnitTypeId.knight]: 'Samurai',
+  [UnitTypeId.spearman]: 'Spear Ashigaru',
+  [UnitTypeId.archer]: 'Yumi Archers',
+  [UnitTypeId.bandit]: 'Brigands',
+  [UnitTypeId.banditArcher]: 'Brigand Archers',
+  [UnitTypeId.marauder]: 'Oni Brutes',
 };
 
 export function unitNamePlural(unit: UnitTypeId, n: number): string {
@@ -81,23 +81,23 @@ export function unitClassName(cls: UnitClass): string {
 
 const GOOD_NAMES: Record<GoodId, string> = {
   [GoodId.water]: 'Water',
-  [GoodId.wheat]: 'Wheat',
+  [GoodId.wheat]: 'Rice',
   [GoodId.wood]: 'Wood',
   [GoodId.stone]: 'Stone',
   [GoodId.iron]: 'Iron',
   [GoodId.silver]: 'Silver',
   [GoodId.gold]: 'Gold',
-  [GoodId.sword]: 'Sword',
-  [GoodId.spear]: 'Spear',
-  [GoodId.bow]: 'Bow',
-  [GoodId.ale]: 'Ale',
-  [GoodId.flour]: 'Flour',
+  [GoodId.sword]: 'Katana',
+  [GoodId.spear]: 'Yari',
+  [GoodId.bow]: 'Yumi',
+  [GoodId.ale]: 'Sake',
+  [GoodId.flour]: 'White Rice',
   [GoodId.food]: 'Food',
   [GoodId.axe]: 'Axe',
   [GoodId.pickaxe]: 'Pickaxe',
-  [GoodId.scythe]: 'Scythe',
+  [GoodId.scythe]: 'Sickle',
   [GoodId.hammer]: 'Hammer',
-  [GoodId.cauldron]: 'Cauldron',
+  [GoodId.cauldron]: 'Kettle',
   [GoodId.rod]: 'Fishing Rod',
 };
 
@@ -120,7 +120,7 @@ export function seatName(
   owner: number,
   players: readonly PlayerSnap[],
 ): string {
-  if (!isPlayerOwner(owner)) return 'Bandits';
+  if (!isPlayerOwner(owner)) return 'Brigands';
   const strategy = players.find(p => p.id === owner)?.strategy;
   // A seat with no playbook is a person: either an opponent in a recorded
   // multiplayer match, or — before the deal existed — an AI from an older

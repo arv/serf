@@ -27,11 +27,13 @@ function marked(text: string, self?: string): string {
 
 describe('prose linking', () => {
   it('links the things a sentence names', () => {
-    expect(hrefFor('Wheat and water into ale.', 'ale')).toBe('/docs/goods/ale');
-    expect(hrefFor('Trained at the Barracks.', 'Barracks')).toBe(
+    expect(hrefFor('Rice and water into sake.', 'sake')).toBe(
+      '/docs/goods/ale',
+    );
+    expect(hrefFor('Trained at the Kendo Dojo.', 'Kendo Dojo')).toBe(
       '/docs/buildings/barracks',
     );
-    expect(hrefFor('Kites knights all day.', 'knights')).toBe(
+    expect(hrefFor('Kites samurai all day.', 'samurai')).toBe(
       '/docs/units/knight',
     );
     expect(hrefFor('Wants Brewing researched.', 'Brewing')).toBe(
@@ -40,19 +42,17 @@ describe('prose linking', () => {
   });
 
   it('follows plurals, including the old one', () => {
-    // A trailing 's' covers most of them; Spearman does not take one.
-    expect(hrefFor('Unlocks the Barracks and Spearmen.', 'Spearmen')).toBe(
+    // A trailing 's' covers most of them.
+    expect(hrefFor('Unlocks the dojo and ashigaru.', 'ashigaru')).toBe(
       '/docs/units/spearman',
     );
-    expect(hrefFor('Bring spears and walls.', 'spears')).toBe(
-      '/docs/goods/spear',
+    expect(hrefFor('A tray of rice balls.', 'rice balls')).toBe(
+      '/docs/goods/food',
     );
   });
 
   it('follows the words prose actually uses for a good', () => {
-    expect(hrefFor('The head of the bread chain.', 'bread')).toBe(
-      '/docs/goods/food',
-    );
+    expect(hrefFor('Sacks of grain.', 'grain')).toBe('/docs/goods/wheat');
     expect(hrefFor('Ten beds of timber.', 'timber')).toBe('/docs/goods/wood');
   });
 
@@ -62,7 +62,7 @@ describe('prose linking', () => {
     expect(hrefFor('Ore from the iron mine.', 'iron mine')).toBe(
       '/docs/buildings/ironMine',
     );
-    expect(hrefFor('A wave of Bandit Archers.', 'Bandit Archers')).toBe(
+    expect(hrefFor('A wave of Brigand Archers.', 'Brigand Archers')).toBe(
       '/docs/units/banditArcher',
     );
   });
@@ -75,16 +75,16 @@ describe('prose linking', () => {
 
   it('never links the page being read', () => {
     expect(
-      hrefFor('Ale is brewed here.', 'Ale', '/docs/goods/ale'),
+      hrefFor('Sake is brewed here.', 'Sake', '/docs/goods/ale'),
     ).toBeUndefined();
   });
 
   it('does not turn a verb into a link', () => {
     // "keep" was a synonym for the Castle, and the plural rule then made a
     // link of "keeps" in the live Ale Rations description.
-    expect(
-      marked('The barracks keeps a cask: each soldier drinks 1 ale.'),
-    ).toBe('The [barracks] keeps a cask: each soldier drinks 1 [ale].');
+    expect(marked('The dojo keeps a cask: each soldier drinks 1 sake.')).toBe(
+      'The [dojo] keeps a cask: each soldier drinks 1 [sake].',
+    );
   });
 
   it('leaves ordinary English alone', () => {
@@ -97,7 +97,7 @@ describe('prose linking', () => {
       'placed by the [Masonry] road pass',
     );
     expect(
-      hrefFor('the barracks keeps a cask of festivals', 'festivals'),
+      hrefFor('the dojo keeps a cask of festivals', 'festivals'),
     ).toBeUndefined();
   });
 

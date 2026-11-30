@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {Enum} from '../shared/enum.ts';
 import * as GoodId from '../sim/defs/goodIdEnum.ts';
 import {GOODS} from '../sim/defs/goods';
@@ -163,22 +164,31 @@ function carryProto(good: GoodId): THREE.Group {
       break;
     }
     case GoodId.wheat: {
-      // A straw grain bale with rope bindings.
-      const bale = mesh(
-        new THREE.CylinderGeometry(0.11, 0.11, 0.32, 8),
-        0xd8c288,
-      );
-      bale.rotation.z = Math.PI / 2;
-      add(bale);
-      for (const sx of [-0.09, 0.09]) {
-        const band = mesh(
-          new THREE.CylinderGeometry(0.115, 0.115, 0.025, 8),
-          0x8a6c3c,
+      // A sheaf of cut rice: straw tied at the waist, the heavy golden
+      // ears fanning out at one end.
+      for (let k = 0; k < 9; k++) {
+        const a = (k / 9) * Math.PI * 2;
+        const dy = Math.sin(a) * 0.045;
+        const dz = Math.cos(a) * 0.045;
+        const straw = mesh(
+          new THREE.CylinderGeometry(0.018, 0.014, 0.34, 4),
+          0xa89a3e,
         );
-        band.rotation.z = Math.PI / 2;
-        band.position.x = sx;
-        add(band);
+        straw.rotation.z = Math.PI / 2;
+        straw.position.set(-0.02, dy, dz);
+        add(straw);
+        const ear = mesh(new THREE.SphereGeometry(0.034, 5, 4), 0xe0b530);
+        ear.scale.set(2, 0.8, 0.8);
+        ear.position.set(0.18, dy * 1.8 - 0.012, dz * 1.8);
+        add(ear);
       }
+      const tie = mesh(
+        new THREE.CylinderGeometry(0.068, 0.068, 0.035, 8),
+        0x6d4a22,
+      );
+      tie.rotation.z = Math.PI / 2;
+      tie.position.x = -0.06;
+      add(tie);
       g.position.y = 0.92;
       break;
     }
@@ -224,93 +234,125 @@ function carryProto(good: GoodId): THREE.Group {
       break;
     }
     case GoodId.sword: {
-      // Sheathed arming sword: leather scabbard, straight crossguard.
-      // Parts sit along the same yaw as the scabbard, so their offsets are
-      // (d·cos 0.35, −d·sin 0.35) for a distance d up the blade.
-      const scabbard = mesh(new THREE.BoxGeometry(0.44, 0.05, 0.075), wood);
-      scabbard.rotation.y = 0.35;
-      add(scabbard);
-      const guard = mesh(new THREE.BoxGeometry(0.035, 0.045, 0.19), 0x9aa0a8);
-      guard.position.set(0.216, 0.005, -0.079);
-      guard.rotation.y = 0.35;
+      // A sheathed katana: black lacquer, gently curved, gold guard.
+      for (let k = 0; k < 4; k++) {
+        const scabbard = mesh(
+          new THREE.BoxGeometry(0.115, 0.04, 0.055),
+          0x17141c,
+        );
+        scabbard.position.set(-0.19 + k * 0.108, 0, (k - 1.5) ** 2 * -0.008);
+        scabbard.rotation.y = (k - 1.5) * 0.15;
+        add(scabbard);
+      }
+      const guard = mesh(
+        new THREE.CylinderGeometry(0.055, 0.055, 0.022, 10),
+        0xe0a824,
+      );
+      guard.rotation.z = Math.PI / 2;
+      guard.position.set(0.2, 0, -0.024);
       add(guard);
-      const grip = mesh(new THREE.BoxGeometry(0.1, 0.04, 0.042), 0x2c2018);
-      grip.position.set(0.268, 0.005, -0.098);
-      grip.rotation.y = 0.35;
+      const grip = mesh(new THREE.BoxGeometry(0.16, 0.036, 0.042), 0xe8dcc0);
+      grip.position.set(0.29, 0, -0.043);
+      grip.rotation.y = 0.23;
       add(grip);
-      const pommel = mesh(new THREE.SphereGeometry(0.032, 6, 5), 0x9aa0a8);
-      pommel.position.set(0.315, 0.005, -0.115);
-      add(pommel);
+      const wrap = mesh(new THREE.BoxGeometry(0.03, 0.042, 0.048), 0x17141c);
+      wrap.position.set(0.29, 0, -0.043);
+      wrap.rotation.y = 0.23;
+      add(wrap);
       g.position.y = 0.92;
       break;
     }
     case GoodId.spear: {
+      // A yari: a red tassel under a long straight head.
       const shaft = mesh(
-        new THREE.CylinderGeometry(0.022, 0.022, 1.05, 5),
+        new THREE.CylinderGeometry(0.02, 0.022, 1.05, 5),
         goodColorsLocal[GoodId.spear],
       );
       shaft.rotation.z = Math.PI / 2;
-      shaft.rotation.y = 0.25;
       add(shaft);
-      const tip = mesh(new THREE.ConeGeometry(0.045, 0.14, 5), 0xd8dde3);
+      const tassel = mesh(new THREE.ConeGeometry(0.058, 0.09, 7), 0xb52c1e);
+      tassel.rotation.z = -Math.PI / 2;
+      tassel.position.x = 0.49;
+      add(tassel);
+      const tip = mesh(new THREE.ConeGeometry(0.036, 0.24, 4), 0xd8dde3);
       tip.rotation.z = -Math.PI / 2;
-      tip.position.set(0.57, 0, -0.14);
-      tip.rotation.y = 0.25;
+      tip.position.x = 0.65;
       add(tip);
       g.position.y = 0.92;
       break;
     }
     case GoodId.bow: {
-      const bow = mesh(
-        new THREE.TorusGeometry(0.26, 0.022, 5, 10, Math.PI),
+      // The yumi: very long, gripped well below its middle.
+      const upper = mesh(
+        new THREE.TorusGeometry(0.34, 0.018, 5, 10, Math.PI * 0.6),
         goodColorsLocal[GoodId.bow],
       );
-      bow.rotation.z = Math.PI / 2;
-      add(bow);
+      upper.rotation.z = -Math.PI * 0.3 + 0.2;
+      upper.position.set(-0.22, 0.1, 0);
+      add(upper);
+      const lower = mesh(
+        new THREE.TorusGeometry(0.2, 0.018, 5, 8, Math.PI * 0.6),
+        goodColorsLocal[GoodId.bow],
+      );
+      lower.rotation.z = -Math.PI * 0.3 - 0.25;
+      lower.position.set(-0.07, -0.24, 0);
+      add(lower);
+      const grip = mesh(new THREE.BoxGeometry(0.045, 0.09, 0.045), 0xb52c1e);
+      grip.position.set(0.12, -0.1, 0);
+      add(grip);
       g.position.y = 0.85;
       break;
     }
     case GoodId.flour: {
-      // A milled sack: plumper than the grain sack the pack ships, and pale
-      // with the dust of it, so the two never read alike on a road.
-      const body = mesh(new THREE.SphereGeometry(0.13, 8, 6), 0xe4dcc9);
-      body.scale.set(1.05, 0.9, 0.8);
-      add(body);
-      const neck = mesh(
-        new THREE.CylinderGeometry(0.05, 0.07, 0.06, 6),
-        0xd6ccb4,
+      // A tawara: hulled rice packed into a roped straw bale.
+      const bale = mesh(
+        new THREE.CylinderGeometry(0.105, 0.105, 0.3, 10),
+        0xd2b061,
       );
-      neck.position.y = 0.11;
-      add(neck);
-      const tie = mesh(
-        new THREE.CylinderGeometry(0.045, 0.045, 0.018, 6),
-        0x8a6c3c,
-      );
-      tie.position.y = 0.1;
-      add(tie);
+      bale.rotation.z = Math.PI / 2;
+      add(bale);
+      for (const sx of [-0.1, 0, 0.1]) {
+        const rope = mesh(
+          new THREE.CylinderGeometry(0.112, 0.112, 0.022, 10),
+          0x6d4a22,
+        );
+        rope.rotation.z = Math.PI / 2;
+        rope.position.x = sx;
+        add(rope);
+      }
+      for (const sx of [-0.153, 0.153]) {
+        const end = mesh(
+          new THREE.CylinderGeometry(0.07, 0.07, 0.012, 10),
+          0xa8853e,
+        );
+        end.rotation.z = Math.PI / 2;
+        end.position.x = sx;
+        add(end);
+      }
       g.position.y = 0.9;
       break;
     }
     case GoodId.food: {
-      // Loaves in the crook of an arm: three round ones, slashed.
-      for (const [dx, dy, dz, r] of [
-        [-0.07, 0, 0.01, 0.075],
-        [0.06, 0.005, -0.02, 0.08],
-        [0, 0.075, 0, 0.07],
+      // Rice balls on a wooden tray, each with its band of nori.
+      const tray = mesh(new THREE.BoxGeometry(0.34, 0.025, 0.2), 0x7a4a28);
+      tray.position.y = -0.05;
+      add(tray);
+      for (const [dx, dy, dz] of [
+        [-0.095, 0.025, 0],
+        [0.095, 0.025, 0],
+        [0, 0.025, 0],
+        [0, 0.135, 0],
       ] as const) {
-        const loaf = mesh(
-          new THREE.SphereGeometry(r, 7, 5),
+        const ball = mesh(
+          new THREE.CylinderGeometry(0.078, 0.078, 0.07, 3),
           goodColorsLocal[GoodId.food],
         );
-        loaf.scale.set(1.35, 0.72, 0.85);
-        loaf.position.set(dx, dy, dz);
-        add(loaf);
-        const slash = mesh(
-          new THREE.BoxGeometry(0.012, 0.014, r * 0.9),
-          0xf0dcb8,
-        );
-        slash.position.set(dx, dy + r * 0.62, dz);
-        add(slash);
+        ball.rotation.x = -Math.PI / 2;
+        ball.position.set(dx, dy, dz);
+        add(ball);
+        const nori = mesh(new THREE.BoxGeometry(0.056, 0.048, 0.078), 0x16241a);
+        nori.position.set(dx, dy - 0.02, dz);
+        add(nori);
       }
       g.position.y = 0.91;
       break;
@@ -337,29 +379,31 @@ function carryProto(good: GoodId): THREE.Group {
       break;
     }
     case GoodId.ale: {
-      // A stout ale cask, iron-hooped, carried on its side.
-      const staves = mesh(
-        new THREE.CylinderGeometry(0.1, 0.1, 0.26, 10),
-        0x8a6033,
+      // A komodaru: a sake cask wrapped in straw matting and red cord.
+      const barrel = mesh(
+        new THREE.CylinderGeometry(0.13, 0.115, 0.24, 12),
+        0xd8c48c,
       );
-      staves.rotation.z = Math.PI / 2;
-      add(staves);
-      const belly = mesh(
-        new THREE.CylinderGeometry(0.115, 0.115, 0.12, 10),
-        0x8a6033,
-      );
-      belly.rotation.z = Math.PI / 2;
-      add(belly);
-      for (const sx of [-0.085, 0.085]) {
-        const hoop = mesh(
-          new THREE.CylinderGeometry(0.106, 0.106, 0.022, 10),
-          0x3a3128,
+      add(barrel);
+      for (const [dy, tone] of [
+        [-0.075, 0x6d4a22],
+        [0.005, 0xb52c1e],
+        [0.075, 0x6d4a22],
+      ] as const) {
+        const cord = mesh(
+          new THREE.CylinderGeometry(0.134, 0.132, 0.026, 12),
+          tone,
         );
-        hoop.rotation.z = Math.PI / 2;
-        hoop.position.x = sx;
-        add(hoop);
+        cord.position.y = dy;
+        add(cord);
       }
-      g.position.y = 0.93;
+      const lid = mesh(
+        new THREE.CylinderGeometry(0.115, 0.115, 0.016, 12),
+        0xf2e3bd,
+      );
+      lid.position.y = 0.126;
+      add(lid);
+      g.position.y = 0.9;
       break;
     }
   }
@@ -414,8 +458,6 @@ const PACK_CARRY: Partial<
   // The procedural shoulder-pole carry spanned most of a tile; water
   // travels by the hand-sized pack bucket instead.
   [GoodId.water]: {prop: 'bucket_water', span: 0.26},
-  [GoodId.wheat]: {prop: 'sack', span: 0.3},
-  [GoodId.ale]: {prop: 'barrel', span: 0.3},
   // The tools ride from RPG Tools Bits, laid across the arms (they are
   // authored standing, handle up +Y — the rot is what lays them down and
   // what the span is measured against). The scythe is Fantasy Weapons
@@ -730,8 +772,51 @@ export function makeCarryProp(carryCode: number): THREE.Group | null {
 function cachedCarryProto(good: GoodId): THREE.Group {
   let proto = carryPrototypes.get(good);
   if (!proto) {
-    proto = carryProto(good);
+    proto = asOneMesh(carryProto(good));
     carryPrototypes.set(good, proto);
   }
   return proto;
+}
+
+/** One material for every hand-built good: their colors live on the
+ * vertices. */
+const propPaint = new THREE.MeshLambertMaterial({vertexColors: true});
+
+/**
+ * A prop built out of many small colored parts, as one mesh that looks the
+ * same. Every part is a draw call of its own, and a sheaf of rice is
+ * nineteen parts: the stacks at a well-stocked storehouse door were
+ * hundreds of calls for a few thousand triangles.
+ */
+export function asOneMesh(prop: THREE.Group): THREE.Group {
+  // A good only the model pack draws has no parts to put together.
+  if (prop.children.length === 0) return prop;
+  const parts = prop.children.map(child => {
+    const part = child as THREE.Mesh<
+      THREE.BufferGeometry,
+      THREE.MeshLambertMaterial
+    >;
+    // Un-indexed, because the solids three builds as polyhedra are, and a
+    // merge takes all of one kind or all of the other.
+    const geo = part.geometry.index
+      ? part.geometry.toNonIndexed()
+      : part.geometry.clone();
+    part.updateMatrix();
+    geo.applyMatrix4(part.matrix);
+    geo.deleteAttribute('uv');
+    const {r, g, b} = part.material.color;
+    const colors = new Float32Array(geo.getAttribute('position').count * 3);
+    for (let i = 0; i < colors.length; i += 3) colors.set([r, g, b], i);
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    part.geometry.dispose();
+    part.material.dispose();
+    return geo;
+  });
+  const whole = new THREE.Mesh(mergeGeometries(parts), propPaint);
+  for (const geo of parts) geo.dispose();
+  whole.receiveShadow = true;
+  const g = new THREE.Group();
+  g.position.copy(prop.position);
+  g.add(whole);
+  return g;
 }

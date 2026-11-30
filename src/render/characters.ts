@@ -9,47 +9,39 @@ import {ARROW_LENGTH, makeArrow, setPackArrow} from './arrowModel';
 import {cutScytheNib, loadGltfRetry} from './assets';
 import {factionTint} from './factionPalette';
 import {type ArmChain, findArm, ikReach} from './ik';
-import {lathe} from './models';
-import {goodColors} from './palette';
+import {
+  type CharacterModel,
+  type DetailLevels,
+  loadCharacterModels,
+  type ModelName,
+  wearModel,
+} from './japanModels';
+import {
+  refitClip,
+  groundFeet,
+  RELAXED_ARMS,
+  relaxArms,
+  trailBow,
+  reproportion,
+  RIG_HEIGHT,
+} from './japanRig';
 export type AnimKey = Enum<typeof AnimKeyNs>;
-import * as GoodId from '../sim/defs/goodIdEnum.ts';
 import * as UnitTypeId from '../sim/defs/unitTypeIdEnum.ts';
 import * as GaitNs from './gaitEnum.ts';
 export type Gait = Enum<typeof GaitNs>;
 
 /**
- * Skinned-character pipeline: KayKit Adventurers 2.0 characters — plus the
- * Series 6 farmer — animated by the KayKit Character Animations library
- * (all CC0, all on the same Rig_Medium skeleton, so library clips drive
- * every character directly).
- * Weapons are pack props dropped into the rig's handslot bones. When the
+ * Skinned-character pipeline: the KayKit skeleton and Character Animations
+ * library (CC0), re-fitted to adult proportions (japanRig.ts), wearing
+ * bodies modelled in Blender (japanModels.ts). Weapons are those models'
+ * own, or pack tools, dropped into the rig's handslot bones. When the
  * assets can't load, callers fall back to the procedural people in
  * models.ts.
  */
 
 const KK_DIR = '/models/kaykit/';
-const KK_CHARACTER_FILES = [
-  'Knight',
-  'Barbarian',
-  'Rogue',
-  'Rogue_Hooded',
-  'Mage',
-  'Ranger',
-  // Both from Monthly Mystery Series 6 (CC0) rather than Adventurers, and
-  // both on the same Rig_Medium as the six above — same joints, handslot
-  // bones included, no clips of their own — so the shared library drives
-  // them exactly as it drives the rest. The pack's license sits in each
-  // one's directory; they are the same file, because they are the same
-  // pack.
-  //
-  // The one Kay ships a farmer in. Its body mesh is named to the CLOTH
-  // pattern below, so the overalls take the seat's dye, and its straw hat
-  // is modeled — which retired the hand-built one the tinted Rogue wore.
-  'farmers/Farmer_A',
-  // No unit wears the Lorekeeper: he is here for the figure a monument is
-  // cast from, addressed by FIGURE_LOREKEEPER rather than a unit kind.
-  'Lorekeeper',
-];
+/** One pack character, loaded for its skeleton alone: all are Rig_Medium. */
+const KK_RIG_FILE = 'Knight';
 const KK_ANIMATION_FILES = [
   'MovementBasic',
   'General',
@@ -58,16 +50,11 @@ const KK_ANIMATION_FILES = [
   'Tools',
 ];
 const KK_PROP_FILES = [
-  'sword_1handed',
-  'shield_badge',
   'axe_1handed',
   'axe_2handed',
-  'bow_withString',
   // The arrow on the string and in the air (arrowModel.ts takes it over
   // from the procedural build once loaded).
   'arrow',
-  'dagger',
-  'quiver',
   // From RPG Tools Bits (CC0) rather than the character packs — the one
   // pack Kay ships a fishing rod in. Line, floater and hook included.
   'tools/fishing_rod',
@@ -78,17 +65,26 @@ const KK_PROP_FILES = [
   'tools/hammer',
   'tools/pickaxe',
   // Fantasy Weapons Bits (CC0), vendored at last: the real scythe for the
-  // farmer and the plain spear the spearProp comment spent a release
-  // waiting for. Both authored like every pack prop — grip at the origin,
-  // up +Y — so they ride the same anchors; the procedural builds stay as
-  // their not-yet-loaded fallbacks.
+  // farmer, authored like every pack prop — grip at the origin, up +Y —
+  // with the procedural build as its not-yet-loaded fallback.
   'weapons/scythe',
-  'weapons/spear_A',
   // The Lorekeeper's own staff, from the pack he comes in. Its gltf names
   // a texture beside it, which is why he keeps a directory rather than
   // sitting loose with the Adventurers props.
   'lorekeeper/Lorekeeper_Staff',
 ];
+
+/** The pack cut its tools for a toy's fists; these bring them down to an
+ * adult's. */
+const PACK_PROP_SCALE: Record<string, number> = {
+  axe_1handed: 0.72,
+};
+/** The same for the working tools held in the right hand: a size over life,
+ * in keeping with the comic-sized fists that hold them. */
+const TOOL_SCALE = 0.634;
+
+/** What marks an archer's own copy of a relaxed clip. */
+const BOW_CARRY = '_Bow';
 
 const KK_CLIP_NAMES: Record<AnimKey, string> = {
   [AnimKeyNs.idle]: 'Idle_A',
@@ -123,34 +119,26 @@ const KK_CLIP_NAMES: Record<AnimKey, string> = {
 };
 
 interface KKSpec {
-  file: string;
-  /** Mesh names to hide (capes, hats) so kinds read apart. */
-  hide?: string[];
+  /** Whose body this is. */
+  model: ModelName;
+  /** Armed with a model's own weapon, in the right hand... */
+  arms?: ModelName;
+  /** ...or carrying the yumi in the left. */
+  bow?: boolean;
   right?: string;
   /** Euler fix-up for right-hand props that load facing the wrong way. */
   rightRot?: [number, number, number];
-  /** Right-hand weapon from a builder function rather than a prop file —
-   * for anything needing a fallback or fix-up beyond what `right` offers
-   * (spearHand). Its result is authored in the pack props' frame, so it
-   * drops into the handslot at identity exactly like `right`. */
-  rightBuilt?: () => THREE.Group;
   /** The right-hand prop is a work tool, not a standing weapon: hidden
    * except while performing this WORK.* kind. */
   rightWorkKind?: number;
-  left?: string;
-  /** Euler fix-up for left-hand props, as rightRot is for the right. */
-  leftRot?: [number, number, number];
-  /** Prop strapped to the chest (quivers). */
-  back?: string;
-  /** Multiplies the texture — bandits go grim. */
-  tint?: number;
   scale?: number;
   jog?: boolean;
   ranged?: boolean;
   attackClip?: string;
 }
 
-/** The bow prop's fix-up: a half turn about the grip (see the archer). */
+/** The yumi is laid out as the pack's bow was: a half turn about the grip
+ * puts its string on the archer's side. */
 const BOW_ROT: [number, number, number] = [0, Math.PI, 0];
 
 /**
@@ -167,86 +155,44 @@ const BOW_ROT: [number, number, number] = [0, Math.PI, 0];
 export const FIGURE_LOREKEEPER = 100;
 
 const KK_SPECS = new Map<number, KKSpec>([
-  [
-    FIGURE_LOREKEEPER,
-    {
-      // Staff in the right hand, the way every armed body here carries its
-      // prop. Nothing hidden: the glasses and the pack are what tell an old
-      // scholar from an old man at monument scale, and the backpack of
-      // scrolls is the whole silhouette from behind.
-      file: 'Lorekeeper',
-      right: 'lorekeeper/Lorekeeper_Staff',
-    },
-  ],
-  [1, {file: 'Rogue', hide: ['Rogue_Cape']}],
+  // The old abbot of the monument, with his staff.
+  [FIGURE_LOREKEEPER, {model: 'elder', right: 'lorekeeper/Lorekeeper_Staff'}],
+  // The villager.
+  [1, {model: 'peasant'}],
   [
     2,
     {
-      // The Mage, bare-headed: under the wizard hat it is a hooded work
-      // smock — the closest thing the pack has to a laborer. The Barbarian
-      // it replaces read as a shirtless warrior hauling lumber. The pack
-      // axe stays in the kit but only for the chop — a laborer walks
-      // empty-handed (a builder marching around armed read as a raid), and
-      // the modeled axe beats any procedural stand-in while he swings.
-      file: 'Mage',
-      hide: ['Mage_Hat'],
+      // The laborer under a straw hat. The pack axe stays in the kit but
+      // only for the chop: a laborer walks empty-handed.
+      model: 'laborer',
       right: 'axe_1handed',
       // The axe loads blade-backwards in the grip; spin it to face the swing.
       rightRot: [0, Math.PI, 0],
       rightWorkKind: 1, // WORK.chop
     },
   ],
-  [
-    3,
-    {file: 'Knight', right: 'sword_1handed', left: 'shield_badge', jog: true},
-  ],
+  [3, {model: 'samurai', arms: 'samurai', jog: true}],
   [
     4,
     {
-      file: 'Knight',
-      hide: ['Knight_Cape', 'Knight_HelmetVisor'],
-      // The pack spear, at handslot identity (see spearHand; the wizard
-      // staff stood in for one once, and the hand-built spear after it).
-      rightBuilt: spearHand,
+      model: 'ashigaru',
+      arms: 'ashigaru',
       jog: true,
       attackClip: 'Melee_1H_Attack_Stab',
     },
   ],
   // The bow rides the left hand: the pack's draw and release are authored
   // for it — the left arm holds the bow out, the right hand goes to the
-  // string. In the right hand it swung to the cheek at full draw while
-  // the bow arm reached out empty. Loaded as-is it faces the wrong way,
-  // string toward the target; a half turn about the grip puts the string
-  // on the archer's side, where the draw hand pulls it.
-  [
-    5,
-    {
-      file: 'Ranger',
-      left: 'bow_withString',
-      leftRot: BOW_ROT,
-      jog: true,
-      ranged: true,
-    },
-  ],
-  [6, {file: 'Rogue', tint: 0x7c8290, right: 'dagger', jog: true}],
-  [
-    7,
-    {
-      file: 'Rogue_Hooded',
-      tint: 0x7c8290,
-      left: 'bow_withString',
-      leftRot: BOW_ROT,
-      back: 'quiver',
-      jog: true,
-      ranged: true,
-    },
-  ],
+  // string.
+  [5, {model: 'yumi', bow: true, jog: true, ranged: true}],
+  // The enemy: nobushi brigands, their hunters, and the oni brute.
+  [6, {model: 'nobushi', arms: 'nobushi', jog: true}],
+  [7, {model: 'hunter', bow: true, jog: true, ranged: true}],
   [
     8,
     {
-      file: 'Barbarian',
-      tint: 0x94848c,
-      right: 'axe_2handed',
+      model: 'oni',
+      arms: 'oni',
       scale: 1.18,
       jog: true,
       attackClip: 'Melee_2H_Attack_Chop',
@@ -266,7 +212,8 @@ interface KKCharacter {
 }
 
 interface KKAssets {
-  chars: Map<string, KKCharacter>;
+  rig: KKCharacter;
+  models: Map<ModelName, CharacterModel>;
   clips: Map<string, THREE.AnimationClip>;
   props: Map<string, THREE.Group>;
   /** Ground speed each gait clip is authored for, rig units/sec (0 =
@@ -277,25 +224,23 @@ interface KKAssets {
 let kkAssets: KKAssets | null = null;
 
 /**
- * World-space height of a villager, in tiles; matches the procedural people.
+ * World-space height of a villager, in tiles.
  *
- * Still oversized on purpose — RTS readability: Warcraft-style units read at
- * village zoom where true-scale people vanish. But 1.22 was oversized past
- * the point of reading as people at all. Measured against the buildings they
- * work in, a villager stood exactly as tall as a mine or a quarry, four
- * fifths the height of a weaponsmith, and better than half a house; the pack
- * authors its buildings squat to sit on hex tiles, and makeGlbBuilding sizes
- * them by footprint, so the village could not meet him halfway.
- *
- * At 0.85 the same buildings come out near their real proportions — a house
- * about 2.7 villagers, the guard tower 3.4, the castle 6.6 — while a unit is
- * still most of a tile tall and picking is positional anyway, so nothing got
- * harder to click.
+ * Oversized on purpose — RTS readability: units read at village zoom where
+ * true-scale people vanish, and the early 3D strategy games this one looks
+ * to draw their people large against their roofs. It stood at 0.85 for a
+ * while, nearer the buildings' real proportions, and there the people were
+ * lost among the halls.
  *
  * Exported because things that must sit on top of a villager (the hp bar) or
  * scale with his body (the de-overlap radius) have to move when this does.
  */
-export const TARGET_HEIGHT = 0.85;
+export const TARGET_HEIGHT = 1.1;
+
+/** The held tools and the loads are authored in world units for a man this
+ * tall, and grow with him from there. */
+const PROP_HEIGHT = 0.85;
+const PROP_GROWTH = TARGET_HEIGHT / PROP_HEIGHT;
 
 export interface CharacterVisual {
   mixer: THREE.AnimationMixer;
@@ -328,6 +273,8 @@ export interface CharacterVisual {
   grip?: GripRig;
   /** The archer's bow, string and nocked arrow (see BowRig). */
   bow?: BowRig;
+  /** The close-up and village-view bodies (see showDetail). */
+  detail?: DetailLevels;
   /** The fishing rod's line node, when a rod is the equipped work tool.
    * Re-hung plumb every frame by updateRodLine — see it for why this
    * cannot be baked. */
@@ -608,27 +555,25 @@ function measureGaitSpeed(
 async function loadKayKitCharacters(): Promise<boolean> {
   {
     const loader = new GLTFLoader();
-    const chars = new Map<string, KKCharacter>();
+    let rig: KKCharacter | undefined;
     const clips = new Map<string, THREE.AnimationClip>();
     const props = new Map<string, THREE.Group>();
-    await Promise.all([
-      ...KK_CHARACTER_FILES.map(async f => {
-        const gltf = await loadGltfRetry(loader, `${KK_DIR}${f}.glb`);
+    const [models] = await Promise.all([
+      loadCharacterModels(loader),
+      loadGltfRetry(loader, `${KK_DIR}${KK_RIG_FILE}.glb`).then(gltf => {
         prepKayKitScene(gltf.scene);
-        const bbox = new THREE.Box3().setFromObject(gltf.scene);
-        const height = bbox.max.y - bbox.min.y;
-        chars.set(f, {
-          scene: gltf.scene,
-          scale: TARGET_HEIGHT / height,
-          footY: -bbox.min.y,
-        });
+        reproportion(gltf.scene);
+        rig = {scene: gltf.scene, scale: TARGET_HEIGHT / RIG_HEIGHT, footY: 0};
       }),
       ...KK_ANIMATION_FILES.map(async f => {
         const gltf = await loadGltfRetry(
           loader,
           `${KK_DIR}Rig_Medium_${f}.glb`,
         );
-        for (const clip of gltf.animations) clips.set(clip.name, clip);
+        for (const clip of gltf.animations) {
+          refitClip(clip);
+          clips.set(clip.name, clip);
+        }
       }),
       ...KK_PROP_FILES.map(async f => {
         const gltf = await loadGltfRetry(loader, `${KK_DIR}${f}.gltf`);
@@ -753,19 +698,24 @@ async function loadKayKitCharacters(): Promise<boolean> {
     // loop, with the release landing exactly halfway (see sequence).
     sequence('Ranged_Bow_Draw', 'Ranged_Bow_Release', 'Bow_Shoot', 0.25);
 
-    // Everyone shares the Rig_Medium skeleton, so one character stands in
-    // for all of them under the tape measure.
-    const rig = chars.values().next().value;
+    if (!rig) throw new Error('the character rig did not load');
+    for (const [name, upper, fore] of RELAXED_ARMS) {
+      const clip = clips.get(name);
+      if (!clip) continue;
+      relaxArms(rig.scene, clip, upper, fore);
+      clips.set(name + BOW_CARRY, trailBow(rig.scene, clip));
+    }
+    const fall = clips.get(KK_CLIP_NAMES[AnimKeyNs.death]);
+    if (fall) groundFeet(rig.scene, fall);
     const gaitSpeeds = {
-      walk: rig
-        ? measureGaitSpeed(rig.scene, clips.get(KK_CLIP_NAMES[AnimKeyNs.walk]))
-        : 0,
-      jog: rig
-        ? measureGaitSpeed(rig.scene, clips.get(KK_CLIP_NAMES[AnimKeyNs.jog]))
-        : 0,
+      walk: measureGaitSpeed(
+        rig.scene,
+        clips.get(KK_CLIP_NAMES[AnimKeyNs.walk]),
+      ),
+      jog: measureGaitSpeed(rig.scene, clips.get(KK_CLIP_NAMES[AnimKeyNs.jog])),
     };
 
-    kkAssets = {chars, clips, props, gaitSpeeds};
+    kkAssets = {rig, models, clips, props, gaitSpeeds};
     const arrow = props.get('arrow');
     if (arrow) setPackArrow(arrow);
     // The scythe in the farmer's fist. The carried and piled one is a
@@ -775,8 +725,6 @@ async function loadKayKitCharacters(): Promise<boolean> {
     return true;
   }
 }
-
-const kkTintMaterials = new Map<string, THREE.MeshStandardMaterial>();
 
 // --- Swappable work tools ------------------------------------------------
 // Authored in world units: grip at the origin, handle up +Y, head at the
@@ -794,26 +742,64 @@ const toolMesh = (geo: THREE.BufferGeometry, color: number): THREE.Mesh => {
 // Tool proportions follow the pack's chibi exaggeration: the KayKit axe is
 // nearly half a body tall with a fist-sized head, and the first draft of
 // these (0.3-unit twigs) disappeared in hand next to it.
+/**
+ * Painted timber to match the painted people: grain along one axis, darker
+ * at the foot, from a small texture made here.
+ */
+function timber(light: number, dark: number): THREE.DataTexture {
+  const w = 32;
+  const h = 64;
+  const data = new Uint8Array(w * h * 4);
+  const pale = new THREE.Color(light);
+  const deep = new THREE.Color(dark);
+  const c = new THREE.Color();
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const grain = Math.sin(x * 1.7 + Math.sin(y * 0.19 + x * 0.5) * 1.6);
+      const knot = Math.sin(x * 5.3 + y * 0.9) * 0.12;
+      c.copy(deep).lerp(pale, 0.55 + 0.35 * grain + knot);
+      c.multiplyScalar(0.72 + 0.36 * (y / h)).convertLinearToSRGB();
+      data.set([c.r * 255, c.g * 255, c.b * 255, 255], (y * w + x) * 4);
+    }
+  }
+  const texture = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 function malletProp(): THREE.Group {
   const g = new THREE.Group();
-  const handle = toolMesh(
-    new THREE.CylinderGeometry(0.022, 0.028, 0.44, 6),
-    0x8a6a42,
-  );
-  handle.position.y = 0.18;
-  const head = toolMesh(
-    new THREE.CylinderGeometry(0.085, 0.085, 0.22, 8),
-    0x6b4e2e,
-  );
+  const wood = timber(0x9a6c3e, 0x4a2c16);
+  const part = (
+    radius: [number, number],
+    length: number,
+    sides: number,
+    color: number,
+    map: THREE.Texture | null,
+  ): THREE.Mesh => {
+    const m = toolMesh(
+      new THREE.CylinderGeometry(...radius, length, sides),
+      color,
+    );
+    (m.material as THREE.MeshLambertMaterial).map = map;
+    g.add(m);
+    return m;
+  };
+  part([0.016, 0.019], 0.34, 7, 0xffffff, wood).position.y = 0.24;
+  // Cord round the grip, and a knob so it can't slide from the fist.
+  part([0.022, 0.022], 0.07, 7, 0x3a2418, null).position.y = 0.105;
+  part([0.024, 0.02], 0.022, 7, 0x5a3a22, null).position.y = 0.07;
+  const head = part([0.057, 0.057], 0.17, 8, 0xffffff, wood);
   head.rotation.z = Math.PI / 2;
-  head.position.y = 0.4;
-  const band = toolMesh(
-    new THREE.CylinderGeometry(0.088, 0.088, 0.03, 8),
-    0x77848e,
-  );
-  band.rotation.z = Math.PI / 2;
-  band.position.y = 0.4;
-  g.add(handle, head, band);
+  head.position.y = 0.385;
+  for (const x of [-0.06, 0.06]) {
+    const band = part([0.061, 0.061], 0.022, 8, 0x2c2a28, null);
+    band.rotation.z = Math.PI / 2;
+    band.position.set(x, 0.385, 0);
+  }
   return g;
 }
 
@@ -1426,11 +1412,15 @@ const SCYTHE_MOW: Hold = {x: -0.3, y: Math.PI - 0.34, z: 0.03};
  * and a farmer — who carries his own — never reaches it (see setWorkTool's
  * `covered`). */
 const WORK_TOOL_HOLD: Record<number, Hold> = {
+  // Square in the slot, as the clips expect a pack tool, and along the line
+  // the builder's fingers are modelled round (tools/blender/human.py).
+  3: {x: 0, y: 0, z: 0}, // WORK.hammer
   8: SCYTHE_MOW, // WORK.mow
 };
 
 const WORK_TOOLS: Record<number, () => THREE.Group> = {
-  3: () => packToolProp('tools/hammer', 0.52, malletProp), // WORK.hammer
+  // A carpenter's wooden mallet: the pack's hammer is a toy's block of iron.
+  3: malletProp, // WORK.hammer
   2: () => packToolProp('tools/pickaxe', 0.58, pickaxeProp), // WORK.pickaxe
   4: spadeProp, // WORK.dig
   6: () => new THREE.Group(), // WORK.draw — bare hands on the well crank
@@ -1479,97 +1469,6 @@ export function setWorkTool(visual: CharacterVisual, workKind: number): void {
   }
 }
 
-// --- Weapons the packs don't ship ---------------------------------------
-
-/**
- * The spearman's spear: Fantasy Weapons Bits' plain spear_A now that the
- * pack is vendored, exactly as the note below promised, with the
- * hand-built one kept as the not-yet-loaded fallback the way the mallet
- * and pickaxe stand behind their modeled tools. spear_A is authored like
- * every pack prop — grip at the origin, shaft up +Y, rig-compatible units
- * (3.1 from butt to point against the character's 2.54) — so it drops
- * into the handslot at identity and the stab clip drives its point at the
- * enemy unchanged.
- */
-function spearHand(): THREE.Group {
-  const spear = kkAssets?.props.get('weapons/spear_A');
-  return spear ? (spear.clone() as THREE.Group) : spearProp();
-}
-
-/**
- * A spear, built by hand — spearHand's pre-load fallback.
- *
- * The spearman carried the pack's `staff` before this, borrowed for its
- * long shaft — but it is the *Mage's* staff, and the crystal knot on the
- * head of it gave the game away: at anything closer than village zoom the
- * levy's spearman was a wizard marching to war. It was built when the
- * free packs shipped no spear; Fantasy Weapons Bits does, and now that it
- * is vendored the modeled one takes the hand.
- *
- * Built in the pack props' own frame, so it drops into the handslot at
- * identity like any of them: grip at the origin, shaft up +Y, rig units —
- * the character stands 2.54 tall in those, and this is 2.8 from butt to
- * point. The rig lays a prop along that +Y out of the fist, which is why
- * the pack's sword runs blade-forward from the hand and not up it; the
- * stab clip then drives this point at the enemy for free.
- */
-let spearTemplate: THREE.Group | null = null;
-
-function spearProp(): THREE.Group {
-  // Built once and cloned per man, exactly as the pack props are: a clone
-  // shares its template's geometry and materials, and sharing is what
-  // makes a prop free to throw away. #removeVisual disposes only what a
-  // unit uniquely owns (its skeleton) precisely because props do not own
-  // anything; four geometries and four materials built per spearman would
-  // have bled VRAM through a war's worth of muster and death.
-  if (spearTemplate) return spearTemplate.clone();
-  // Named like a pack prop (the loader takes those names from the file),
-  // so the fitting room can pick it out of a character.
-  const g = new THREE.Group();
-  g.name = 'spear';
-  // Ash haft, thickening toward the butt, gripped a third of the way up.
-  const shaft = toolMesh(
-    new THREE.CylinderGeometry(0.062, 0.07, 2.3, 6),
-    goodColors[GoodId.spear],
-  );
-  shaft.position.y = 0.3;
-  // Leaf head, turned rather than extruded: a flat blade is what the spade
-  // has, and it vanishes edge-on — a spear is seen from every side at once
-  // in a melee. Steel, and the same steel the smith's spear good is
-  // painted in, so the thing made in the shop is the thing carried.
-  const blade = lathe(
-    [
-      [0, 0],
-      [0.075, 0.05],
-      [0.14, 0.18],
-      [0.105, 0.36],
-      [0.052, 0.51],
-      [0, 0.62],
-    ],
-    goodColors[GoodId.sword],
-    8,
-  );
-  // Flattened across the swing, the way a blade is: a full body of
-  // revolution reads as a bud on a stick.
-  blade.scale.z = 0.6;
-  blade.position.y = 1.35;
-  // Socket binding where the head is lashed on, and a butt cap that keeps
-  // the shaft from ending in nothing when it is seen against the grass.
-  const collar = toolMesh(
-    new THREE.CylinderGeometry(0.088, 0.088, 0.12, 6),
-    0x6b4e2e,
-  );
-  collar.position.y = 1.36;
-  const butt = toolMesh(
-    new THREE.CylinderGeometry(0.078, 0.078, 0.15, 6),
-    goodColors[GoodId.sword],
-  );
-  butt.position.y = -0.79;
-  g.add(shaft, blade, collar, butt);
-  spearTemplate = g;
-  return g.clone();
-}
-
 /** Workplace looks layered over the worker kind (profession byte). */
 interface ProfLook {
   spec: KKSpec;
@@ -1585,24 +1484,22 @@ interface ProfLook {
 }
 
 const PROF_LOOKS = new Map<number, ProfLook>([
-  // Farmer: the pack's own man — straw hat, overalls, scythe in hand. No
-  // tint: he was a Rogue washed tan to read as a peasant, and a model
-  // built as one beats a dye job over leather armor.
+  // Farmer: straw hat and rain cape, the long sickle in hand.
   [
     1,
     {
-      spec: {file: 'farmers/Farmer_A'},
+      spec: {model: 'farmer'},
       tool: packScytheProp,
       toolWorkKind: 8, // WORK.mow
       grip: SCYTHE_CARRY,
       swing: {clip: AnimKeyNs.mow, hold: SCYTHE_MOW},
     },
   ],
-  // Miner: dust-grey barbarian with his pickaxe over the shoulder.
+  // Miner: head towel, and the pickaxe over the shoulder.
   [
     2,
     {
-      spec: {file: 'Barbarian', hide: ['Barbarian_BearHat'], tint: 0x9b9084},
+      spec: {model: 'miner'},
       tool: () => packToolProp('tools/pickaxe', 0.58, pickaxeProp),
       toolWorkKind: 2, // WORK.pickaxe
     },
@@ -1636,47 +1533,13 @@ function makeKayKitCharacter(
   if (!kkAssets) return null;
   const look = kind === 2 ? PROF_LOOKS.get(profession) : undefined;
   const spec = look?.spec ?? KK_SPECS.get(kind) ?? KK_SPECS.get(1)!;
-  const char = kkAssets.chars.get(spec.file);
-  if (!char) return null;
+  const char = kkAssets.rig;
+  const model = kkAssets.models.get(spec.model);
+  if (!model) return null;
   const root = skeletonClone(char.scene);
 
-  // Faction cloth: only the torso and cape take the seat's color — the
-  // same four the buildings' team-color slot uses — worn strong, like a
-  // tabard. Skin, hair, leather and steel keep the pack's own palette;
-  // tinting the whole body just washed every kind into the same olive
-  // mush and left faction identity to, of all things, hair color.
-  // Bandits keep their grim stock look.
-  const faction = factionTint(owner);
-  const CLOTH = /_(Body|Cape)$/;
-  root.traverse(o => {
-    if (!(o instanceof THREE.Mesh) && !(o instanceof THREE.SkinnedMesh)) return;
-    if (spec.hide?.includes(o.name)) o.visible = false;
-    const clothFaction = CLOTH.test(o.name) ? faction : undefined;
-    if (spec.tint !== undefined || clothFaction !== undefined) {
-      const m = o.material as THREE.MeshStandardMaterial;
-      const key = `${spec.file}:${o.name}:${spec.tint ?? 'x'}:${clothFaction ?? 'x'}`;
-      let tinted = kkTintMaterials.get(key);
-      if (!tinted) {
-        tinted = m.clone();
-        if (spec.tint !== undefined) tinted.color.set(spec.tint);
-        // The color multiplies the painted texture, and the cloth regions
-        // are mid-brown — a straight faction multiplier goes swampy. Lift
-        // it toward white so the cloth reads as dyed, not stained.
-        if (clothFaction !== undefined) {
-          // Two hands on the dye vat: the multiplier alone goes swampy
-          // (cloth texels are mid-brown, and green x brown is bog), while
-          // a touch of emissive restores the saturation multiply loses.
-          // Together they read as dyed cloth under the same sun.
-          tinted.color
-            .lerp(new THREE.Color(clothFaction), 0.9)
-            .lerp(new THREE.Color(0xffffff), 0.12);
-          tinted.emissive.set(clothFaction).multiplyScalar(0.22);
-        }
-        kkTintMaterials.set(key, tinted);
-      }
-      o.material = tinted;
-    }
-  });
+  // The seat's colour goes into cloth and lacing. Brigands fly nobody's.
+  const detail = wearModel(root, model, factionTint(owner));
 
   // GLTFLoader sanitizes node names ('handslot.r' loads as 'handslotr'),
   // so look up both spellings.
@@ -1701,6 +1564,7 @@ function makeKayKitCharacter(
       return;
     }
     const inst = prop.clone();
+    inst.scale.multiplyScalar(PACK_PROP_SCALE[file] ?? 1);
     if (offset) inst.position.set(...offset);
     if (rot) inst.rotation.set(...rot);
     anchor.add(inst);
@@ -1712,25 +1576,28 @@ function makeKayKitCharacter(
     rightHand.inst.userData.workOnly = true;
     rightHand.inst.visible = false;
   }
-  // Hand-built weapons ride the same bone in the same frame as pack props.
-  let builtWeapon: THREE.Group | undefined;
-  if (spec.rightBuilt) {
-    const anchor = boneOf('handslot.r');
-    if (anchor) {
-      builtWeapon = spec.rightBuilt();
-      anchor.add(builtWeapon);
-    }
-  }
-  const leftHand = slot('handslot.l', spec.left, undefined, spec.leftRot);
-  slot('chest', spec.back, [0, 0, -0.14]);
+  /** A model's own weapon, authored in the pack props' frame, so it drops
+   * into the handslot at identity like any of them. */
+  const wield = (
+    bone: string,
+    from: ModelName,
+    rot?: [number, number, number],
+  ): THREE.Object3D | undefined => {
+    const weapon = kkAssets!.models.get(from)?.weapon;
+    const anchor = boneOf(bone);
+    if (!weapon || !anchor) return undefined;
+    const inst = weapon.clone();
+    if (rot) inst.rotation.set(...rot);
+    anchor.add(inst);
+    return inst;
+  };
+  const builtWeapon = spec.arms ? wield('handslot.r', spec.arms) : undefined;
+  const yumi = spec.bow ? wield('handslot.l', 'yumi', BOW_ROT) : undefined;
 
   const s = char.scale * (spec.scale ?? 1);
 
   // The archer's bow gets a live string and an arrow to nock on it.
-  const bow =
-    leftHand && spec.left === 'bow_withString'
-      ? rigBow(leftHand.inst, boneOf('handslot.r'), s)
-      : undefined;
+  const bow = yumi ? rigBow(yumi, boneOf('handslot.r'), s) : undefined;
 
   // --- Gait paced by ground speed ----------------------------------------
   // The sim slides this unit at a fixed tiles/sec; the clips were authored
@@ -1759,7 +1626,7 @@ function makeKayKitCharacter(
   const chest = root.getObjectByName('chest');
   if (chest) {
     carryAnchor = new THREE.Group();
-    carryAnchor.scale.setScalar(1 / s);
+    carryAnchor.scale.setScalar(PROP_GROWTH / s);
     carryAnchor.position.set(0, 0.02, 0.22);
     chest.add(carryAnchor);
   }
@@ -1773,7 +1640,7 @@ function makeKayKitCharacter(
   const hand = boneOf('handslot.r');
   if (hand) {
     toolAnchor = new THREE.Group();
-    toolAnchor.scale.setScalar(1 / s);
+    toolAnchor.scale.setScalar((TOOL_SCALE * PROP_GROWTH) / s);
     hand.add(toolAnchor);
     toolCustom = gripPose(new THREE.Group());
     toolAnchor.add(toolCustom);
@@ -1824,7 +1691,9 @@ function makeKayKitCharacter(
       kkAssets.clips.has('Carry_Jog')
     )
       name = 'Carry_Jog';
-    const clip = kkAssets.clips.get(name);
+    const clip =
+      (spec.bow && kkAssets.clips.get(name + BOW_CARRY)) ||
+      kkAssets.clips.get(name);
     if (!clip) continue;
     const action = mixer.clipAction(clip);
     if (key === AnimKeyNs.death) {
@@ -1849,6 +1718,7 @@ function makeKayKitCharacter(
     toolKind: 0,
     grip,
     bow,
+    detail,
   };
   setGaitSpeed(visual, simSpeed);
   return {group, visual};
@@ -1946,69 +1816,14 @@ export interface Sole {
 }
 
 /**
- * The serf's left sole, measured off the Rogue's boot (the serf body):
- * its foot-boned vertices projected onto the ground and scaled to world
- * units — so the footprint layer stamps prints the size and stance of the
- * boots the villagers actually wear. Every pack character stands on the
- * same rig with near-identical boots, so one sole serves all kinds. Null
- * until the character assets load.
+ * A villager's sandal print, in world units: the sole japanFigures.ts
+ * models, and the stance of the hips above it. Null until the characters
+ * load, like everything else measured off them.
  */
 export function serfSole(): Sole | null {
-  const char = kkAssets?.chars.get('Rogue');
-  if (!char) return null;
-  // Boot vertices: dominant skin weight on the left foot or toe bones.
-  // (GLTFLoader may sanitize 'foot.l' to 'footl'; match both.)
-  const pts: [number, number, number][] = [];
-  char.scene.traverse(o => {
-    if (!(o instanceof THREE.SkinnedMesh)) return;
-    const geo = o.geometry;
-    const pos = geo.getAttribute('position');
-    const jix = geo.getAttribute('skinIndex');
-    const wts = geo.getAttribute('skinWeight');
-    if (!pos || !jix || !wts) return;
-    const footJoints = new Set<number>();
-    o.skeleton.bones.forEach((b, i) => {
-      if (/^(foot|toes)\.?l$/.test(b.name)) footJoints.add(i);
-    });
-    if (footJoints.size === 0) return;
-    for (let v = 0; v < pos.count; v++) {
-      let best = 0;
-      for (let k = 1; k < 4; k++) {
-        if (wts.getComponent(v, k) > wts.getComponent(v, best)) best = k;
-      }
-      if (!footJoints.has(jix.getComponent(v, best))) continue;
-      pts.push([pos.getX(v), pos.getY(v), pos.getZ(v)]);
-    }
-  });
-  if (pts.length < 8) return null;
-  // Only the lower part of the boot prints — the ankle shaft overhangs it.
-  let y0 = Infinity;
-  let y1 = -Infinity;
-  for (const p of pts) {
-    y0 = Math.min(y0, p[1]);
-    y1 = Math.max(y1, p[1]);
-  }
-  const cut = y0 + (y1 - y0) * 0.45;
-  let x0 = Infinity;
-  let x1 = -Infinity;
-  let z0 = Infinity;
-  let z1 = -Infinity;
-  let n = 0;
-  for (const p of pts) {
-    if (p[1] > cut) continue;
-    n++;
-    x0 = Math.min(x0, p[0]);
-    x1 = Math.max(x1, p[0]);
-    z0 = Math.min(z0, p[2]);
-    z1 = Math.max(z1, p[2]);
-  }
-  if (n < 8) return null;
-  const s = char.scale;
-  return {
-    width: (x1 - x0) * s,
-    length: (z1 - z0) * s,
-    offset: (Math.abs(x0 + x1) / 2) * s,
-  };
+  if (!kkAssets) return null;
+  const s = kkAssets.rig.scale;
+  return {width: 0.12 * s, length: 0.29 * s, offset: 0.115 * s};
 }
 
 /**

@@ -17,30 +17,32 @@ type GoodId = Enum<typeof GoodId>;
 // ——— World ———
 
 /** Base meadow green (ground planes, wardrobe fitting room). */
-export const grass = 0x55a02a;
+export const grass = 0x587a2e;
 /** Olive meadow patches. */
-export const grassDry = 0x8ba342;
-export const water = 0x2f7e96;
-export const waterShore = 0x58aec0;
+export const grassDry = 0x857c3c;
+export const water = 0x1c444a;
+export const waterShore = 0x3a5f54;
 /** The middle of the lake. */
-export const waterDeep = 0x14526e;
+export const waterDeep = 0x0b1d2b;
 /** Worn dirt. */
-export const earthTrail = 0x9b7d4e;
+export const earthTrail = 0x7a5d3a;
 /** Pavers. */
-export const stoneRoad = 0x8f8878;
+export const stoneRoad = 0x716c61;
 
 // ——— Terrain painting: meadow hue range + bank/bed tones ———
 
-/** Vivid comic green. */
-export const grassLush = 0x5bb02f;
-export const grassOlive = 0x7a9e44;
+/** Deep, damp meadow. */
+export const grassLush = 0x35531d;
+export const grassOlive = 0x4a5b22;
 /** Sun-dried patches. */
-export const grassGold = 0xaaa04e;
+export const grassGold = 0x66592a;
 /** Trodden ground around buildings. */
-export const trampledEarth = 0x8d7146;
+export const trampledEarth = 0x62492a;
+/** Bare patches the meadow has worn through to. */
+export const soil = 0x57411f;
 /** Mossy waterline. */
-export const bankMoss = 0x3f6030;
-export const riverbed = 0x3c5638;
+export const bankMoss = 0x233620;
+export const riverbed = 0x1b2b24;
 
 // ——— Scatter ———
 
@@ -48,11 +50,11 @@ export const riverbed = 0x3c5638;
 export const stalk = 0xa8c94f;
 export const stalkOld = 0x7fa03c;
 /** Rich tuft green. */
-export const leaf = 0x4f8f2a;
-export const leafDark = 0x2e6b1e;
+export const leaf = 0x3f6a2a;
+export const leafDark = 0x1f4420;
 /** Warm grey. */
-export const rock = 0x8b8375;
-export const rockDark = 0x666055;
+export const rock = 0x706f62;
+export const rockDark = 0x4d4d43;
 /** Mountain caps. */
 export const peakSnow = 0xedf2f4;
 export const ironOre = 0x7a5c4f;
@@ -80,12 +82,12 @@ export const lantern = 0xffb23c;
 // ——— Atmosphere ———
 
 /** Hemisphere sky. */
-export const skyLight = 0xcfe4f7;
+export const skyLight = 0xbfcdea;
 /** Green bounce light. */
-export const groundBounce = 0x7f9a50;
-export const background = 0x223526;
+export const groundBounce = 0x75704a;
+export const background = 0x1b1d24;
 /** Distant pale haze. */
-export const fog = 0x9cc0a8;
+export const fog = 0x9aa6a4;
 
 // ——— Verdicts ———
 
@@ -101,7 +103,7 @@ export const verdictBad = 0xd45252;
 /** Color of a good when carried on a serf's shoulders (and in UI accents). */
 export const goodColors: Record<GoodId, number> = {
   [GoodId.water]: 0x5a8ab0,
-  [GoodId.wheat]: 0xe8d9a0,
+  [GoodId.wheat]: 0xd9b12e,
   [GoodId.wood]: 0x8fae4f,
   [GoodId.stone]: 0x8d8577,
   [GoodId.iron]: 0x6e6259,
@@ -109,10 +111,10 @@ export const goodColors: Record<GoodId, number> = {
   [GoodId.gold]: 0xd4a93c,
   [GoodId.sword]: 0xd8dde3,
   [GoodId.spear]: 0xb08d57,
-  [GoodId.bow]: 0x9a7b4f,
-  [GoodId.ale]: 0xefe8f0,
-  [GoodId.flour]: 0xe9e2d4,
-  [GoodId.food]: 0xd9a860,
+  [GoodId.bow]: 0x3a2418,
+  [GoodId.ale]: 0xe4d29a,
+  [GoodId.flour]: 0xd2b061,
+  [GoodId.food]: 0xf4efe0,
   [GoodId.axe]: 0xb87f4a,
   [GoodId.pickaxe]: 0x84796e,
   [GoodId.scythe]: 0xc2b089,

@@ -82,11 +82,11 @@ export const TECH_DEFS: Record<TechId, TechDef> = {
         multiplier: 1.3,
       },
     ],
-    desc: 'Field channels. Farms grow wheat 30% faster.',
+    desc: 'Field channels. Farms grow rice 30% faster.',
   },
   [T.millstones]: {
     id: T.millstones,
-    name: 'Millstones',
+    name: 'Water Hammers',
     branch: TechBranchNs.agriculture,
     prereqs: [T.irrigation],
     // Stone for the stones: the one agriculture tech the quarry pays for.
@@ -103,7 +103,7 @@ export const TECH_DEFS: Record<TechId, TechDef> = {
         multiplier: 1.3,
       },
     ],
-    desc: 'Dressed millstones. The mill and the bakery work 30% faster.',
+    desc: 'Water-driven pestles. The mill and the bento kitchen work 30% faster.',
   },
   [T.brewing]: {
     id: T.brewing,
@@ -115,11 +115,11 @@ export const TECH_DEFS: Record<TechId, TechDef> = {
     effects: [
       {kind: TechEffectKindNs.unlockBuilding, building: BuildingTypeId.brewery},
     ],
-    desc: 'Unlocks the Brewery.',
+    desc: 'Unlocks the Sake Brewery.',
   },
   [T.festivals]: {
     id: T.festivals,
-    name: 'Festivals',
+    name: 'Matsuri',
     branch: TechBranchNs.agriculture,
     prereqs: [T.brewing],
     cost: {[GoodId.ale]: 2, [GoodId.silver]: 6},
@@ -130,11 +130,11 @@ export const TECH_DEFS: Record<TechId, TechDef> = {
     // mechanic rather than a modifier effect, because the buff comes and
     // goes with the barrels rather than with the research.
     effects: [],
-    desc: 'Ale delivered to the Abbey holds a festival. Everyone works and every soldier and tower fights 25% faster for a while.',
+    desc: 'Sake delivered to the Pagoda holds a matsuri. Everyone works and every soldier and tower fights 25% faster for a while.',
   },
   [T.aleRations]: {
     id: T.aleRations,
-    name: 'Ale Rations',
+    name: 'Sake Rations',
     branch: TechBranchNs.agriculture,
     prereqs: [T.festivals],
     // Paying the unlock in ale means the brewery is already employed
@@ -147,13 +147,13 @@ export const TECH_DEFS: Record<TechId, TechDef> = {
     // at training start for a faster course (staffing.ts). No ale never
     // blocks training — the drink is an accelerant, not an ingredient.
     effects: [],
-    desc: 'The barracks and the archery range keep a cask. Each soldier drinks 1 ale and trains 25% faster.',
+    desc: 'The dojo and the archery range keep a cask. Each soldier drinks 1 sake and trains 25% faster.',
   },
 
   // — Craft —
   [T.cobbledBoots]: {
     id: T.cobbledBoots,
-    name: 'Cobbled Boots',
+    name: 'Straw Sandals',
     branch: TechBranchNs.craft,
     prereqs: [],
     cost: {[GoodId.wheat]: 4, [GoodId.silver]: 2},
@@ -165,7 +165,7 @@ export const TECH_DEFS: Record<TechId, TechDef> = {
         multiplier: 1.15,
       },
     ],
-    desc: 'Serfs and workers walk 15% faster.',
+    desc: 'Peasants and workers walk 15% faster.',
   },
   [T.ironworking]: {
     id: T.ironworking,
@@ -187,7 +187,7 @@ export const TECH_DEFS: Record<TechId, TechDef> = {
         building: BuildingTypeId.ironMine,
       },
     ],
-    desc: 'Unlocks the Iron Mine, and every Smith recipe but the bow and the fishing rod.',
+    desc: 'Unlocks the Iron Mine, and every Swordsmith recipe but the yumi and the fishing rod.',
   },
   [T.deepMining]: {
     id: T.deepMining,
@@ -226,7 +226,7 @@ export const TECH_DEFS: Record<TechId, TechDef> = {
         multiplier: 1.3,
       },
     ],
-    desc: 'Forced draft at the forge. The Smith works 30% faster.',
+    desc: 'Forced draft at the forge. The Swordsmith works 30% faster.',
   },
   [T.masonry]: {
     id: T.masonry,
@@ -254,7 +254,7 @@ export const TECH_DEFS: Record<TechId, TechDef> = {
       },
       {kind: TechEffectKindNs.unlockUnit, unit: UnitTypeId.spearman},
     ],
-    desc: 'Unlocks the Barracks and Spearmen.',
+    desc: 'Unlocks the Kendo Dojo and Spear Ashigaru.',
   },
   [T.archery]: {
     id: T.archery,
@@ -288,11 +288,11 @@ export const TECH_DEFS: Record<TechId, TechDef> = {
       },
       {kind: TechEffectKindNs.unlockUnit, unit: UnitTypeId.archer},
     ],
-    desc: 'Unlocks bowmaking at the Smith, the Archery Range, and Archers.',
+    desc: 'Unlocks bowmaking at the Swordsmith, the Archery Range, and Archers.',
   },
   [T.mailArmor]: {
     id: T.mailArmor,
-    name: 'Mail Armor',
+    name: 'Lacquered Armor',
     branch: TechBranchNs.warfare,
     prereqs: [T.soldiery],
     cost: {[GoodId.iron]: 4, [GoodId.silver]: 8},

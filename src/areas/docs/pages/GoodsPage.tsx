@@ -12,7 +12,7 @@ export function GoodsPage(): JSX.Element {
     <>
       <h1>Goods</h1>
       <p class="lede">
-        <Prose text="Everything a serf can carry, in the order the game counts them. Each one links to who makes it and who takes it." />
+        <Prose text="Everything a peasant can carry, in the order the game counts them. Each one links to who makes it and who takes it." />
       </p>
       <div class="tiles">
         <For each={[...GOODS]}>

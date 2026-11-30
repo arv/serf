@@ -16,6 +16,7 @@
     "lint": "oxlint --type-aware --deny-warnings",
     "lint:fix": "oxlint --type-aware --fix",
     "icons": "node --experimental-strip-types build/identity/render.ts",
+    "bake:textures": "node tools/textures/bake.mjs",
     "server": "pnpm --dir server dev",
     "smoke": "pnpm --dir server smoke",
     "bakeoff": "node --experimental-strip-types tools/aiLab/bakeoff.ts",

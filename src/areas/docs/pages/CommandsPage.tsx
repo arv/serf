@@ -177,7 +177,7 @@ export function CommandsPage(): JSX.Element {
                 <td>
                   <BuildingLink building={BuildingTypeId.storehouse} />
                 </td>
-                <td>Hire a serf</td>
+                <td>Hire a peasant</td>
               </tr>
               <tr>
                 <td>

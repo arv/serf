@@ -5,6 +5,7 @@ import * as GoodId from '../../sim/defs/goodIdEnum.ts';
 import {GOODS, GOOD_KEYS} from '../../sim/defs/goods';
 import {TECH_IDS} from '../../sim/defs/techs';
 import {UNIT_TYPES} from '../../sim/defs/units';
+import * as UnitTypeId from '../../sim/defs/unitTypeIdEnum.ts';
 import {goodName, techName, unitName} from '../../ui/names';
 import {buildingHref, goodHref, techHref, unitHref} from './routes';
 
@@ -41,7 +42,9 @@ const AMBIGUOUS = new Set([
   'mill',
   'smith',
   'bow',
+  'yumi',
   'bandit',
+  'brigand',
   'food',
   // Tech names that are also plain nouns: "the barracks keeps a cask" is
   // not a reference to Ale Rations, and a bellows is a thing on a forge.
@@ -69,17 +72,19 @@ const ARTICLES = new Set([
 /**
  * What the prose calls a thing when it does not use its name. These read
  * far better than forcing the descriptions to say "Food" where they mean
- * bread, or "Wheat Farm" where a sentence would just say the farm — and
+ * rice balls, or "Paddy Field" where a sentence would just say the farm — and
  * the reader still gets the link.
  */
 const SYNONYMS: {text: string; href: string}[] = [
-  {text: 'bread', href: goodHref(GoodId.food)},
-  {text: 'loaf', href: goodHref(GoodId.food)},
-  {text: 'loaves', href: goodHref(GoodId.food)},
+  {text: 'rice ball', href: goodHref(GoodId.food)},
+  {text: 'dojo', href: buildingHref(BuildingTypeId.barracks)},
+  {text: 'mill', href: buildingHref(BuildingTypeId.mill)},
+  {text: 'ashigaru', href: unitHref(UnitTypeId.spearman)},
   {text: 'timber', href: goodHref(GoodId.wood)},
   {text: 'grain', href: goodHref(GoodId.wheat)},
   {text: 'coin', href: goodHref(GoodId.silver)},
   {text: 'farm', href: buildingHref(BuildingTypeId.wheatFarm)},
+  {text: 'paddy', href: buildingHref(BuildingTypeId.wheatFarm)},
   // No 'keep' for the Castle: the plural rule below would make a link of
   // the verb, and "the barracks keeps a cask" is live text.
 ];

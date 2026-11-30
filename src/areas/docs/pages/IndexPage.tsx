@@ -25,7 +25,7 @@ export function IndexPage(): JSX.Element {
         </DocLink>
         <DocLink href="/docs/goods" class="tile">
           <span class="t-name">Goods</span>
-          <span class="t-sub">{GOODS.length} things a serf can carry</span>
+          <span class="t-sub">{GOODS.length} things a peasant can carry</span>
         </DocLink>
         <DocLink href="/docs/techs" class="tile">
           <span class="t-name">Research</span>

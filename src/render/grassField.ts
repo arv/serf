@@ -4,15 +4,19 @@ import {hash2} from '../shared/math';
 import {inPlayArea, type MapView} from '../sim/map';
 import * as Terrain from '../sim/terrainEnum.ts';
 import type {HeightField} from './heightField';
+import {meadowAt, meadowColor, soilAt} from './meadow';
+import {vnoise} from './noise';
 import {ribbonCover, type RibbonCover} from './pathRibbon';
-import {crossedQuads} from './scatterMesh';
+import {tuftQuads} from './scatterMesh';
 import {foliageMaterial, makeGrassSprite} from './spriteTextures';
 
 const dummy = new THREE.Object3D();
 const tmpColor = new THREE.Color();
 const cover: RibbonCover = {trail: 0, road: 0};
 
-const MAX_PER_TILE = 3;
+const MAX_PER_TILE = 4;
+/** How far a clump's tips stand over the ground's own brightness. */
+const LIFT = 1.9;
 
 /** One clump: its instance slot and where it stands, for ribbon tests. */
 interface Clump {
@@ -48,9 +52,10 @@ const LEAN = [
 ] as const;
 
 /**
- * Painted grass clumps scattered across the meadows: alpha-tested crossed
- * quads with a hand-drawn blade sprite, clustered by noise so fields read
- * as patches rather than uniform carpet — realistic grass, comic surfaces.
+ * Tussocks standing in the meadows: alpha-tested cards with a painted
+ * clump of blades, each tinted the color of the ground it stands on so it
+ * grows out of the turf. They gather in beds of long grass with open ground
+ * between, and keep off the bare patches.
  * Clumps disappear under new buildings, and under the ribbon a trail wears
  * through a tile — grass to either side of the track stays standing, which
  * is what makes the track read as a track.
@@ -76,16 +81,12 @@ export class GrassField {
     }
 
     this.mesh = new THREE.InstancedMesh(
-      crossedQuads(0.62, 0.42),
+      tuftQuads(0.5, 0.34),
       foliageMaterial(makeGrassSprite()),
       Math.max(grassTiles * MAX_PER_TILE, 1),
     );
     this.mesh.castShadow = false;
     this.mesh.receiveShadow = true;
-
-    // Sprites carry the hue; instance tint only nudges lush -> dry.
-    const lush = new THREE.Color(0xffffff);
-    const gold = new THREE.Color(0xe8d494);
 
     for (let i = 0; i < tiles; i++) {
       if (map.terrain[i] !== Terrain.Grass) continue;
@@ -95,22 +96,25 @@ export class GrassField {
       if (map.height[i]! > 1.1) continue;
       const x = tileX(i, size);
       const y = tileY(i, size);
-      // Cluster density: meadow patches, not a uniform lawn.
-      const density = hash2(Math.floor(x / 3) * 17, Math.floor(y / 3) * 29);
-      const n = Math.round(density * MAX_PER_TILE * hash2(i, 401) * 1.6);
+      // Beds of long grass, and a stray clump here and there between.
+      const bed = vnoise(65, x, y, 4.2);
+      const roll = hash2(i, 401);
+      const thick = bed > 0.57;
+      const n = thick ? 2 + ((roll * 3) | 0) : roll < 0.16 ? 1 : 0;
       for (let k = 0; k < Math.min(n, MAX_PER_TILE); k++) {
-        const px = x + 0.12 + hash2(i * 3 + k, 402) * 0.76;
-        const pz = y + 0.12 + hash2(i * 3 + k, 403) * 0.76;
-        if (onPath(map, px, pz)) continue;
-        const s = 0.75 + hash2(i * 3 + k, 404) * 0.7;
+        const px = x + 0.08 + hash2(i * 3 + k, 402) * 0.84;
+        const pz = y + 0.08 + hash2(i * 3 + k, 403) * 0.84;
+        if (soilAt(px, pz) > 0.35 || onPath(map, px, pz)) continue;
+        const s = (thick ? 0.78 : 0.56) + hash2(i * 3 + k, 404) * 0.55;
         const id = this.#cursor++;
-        dummy.position.set(px, heights.at(px, pz) + 0.2 * s, pz);
+        dummy.position.set(px, heights.at(px, pz) - 0.02, pz);
         dummy.rotation.set(0, hash2(i * 3 + k, 405) * Math.PI, 0);
         dummy.scale.setScalar(s);
         dummy.updateMatrix();
         this.mesh.setMatrixAt(id, dummy.matrix);
-        // Tint follows the same lush -> gold idea as the terrain paint.
-        tmpColor.copy(lush).lerp(gold, hash2(i * 3 + k, 406));
+        meadowColor(meadowAt(px, pz), tmpColor).multiplyScalar(
+          LIFT * (0.82 + hash2(i * 3 + k, 406) * 0.4),
+        );
         this.mesh.setColorAt(id, tmpColor);
         const clump: Clump = {id, x: px, z: pz};
         const list = this.#byTile.get(i);

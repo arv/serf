@@ -11,7 +11,7 @@ import {goldOre, ironOre, rock, rockDark, silverOre} from './palette';
 import {
   foliageMaterial,
   makeBushSprite,
-  makeFlowerSprite,
+  makeFernSprite,
   makeStalkTexture,
   makeLeafSprite,
 } from './spriteTextures';
@@ -37,6 +37,69 @@ export function crossedQuads(
   const normals = merged.attributes.normal!;
   for (let i = 0; i < normals.count; i++) normals.setXYZ(i, 0, 1, 0);
   return merged;
+}
+
+/**
+ * A tussock's carrier: three cards set round the same root, each leaning
+ * out a little, so it reads as a clump from the side and from above. Both
+ * facings and up-facing normals, as crossedQuads has them. Feet at y=0.
+ */
+export function tuftQuads(width: number, height: number): THREE.BufferGeometry {
+  const cards: THREE.BufferGeometry[] = [];
+  for (let k = 0; k < 3; k++) {
+    const card = new THREE.PlaneGeometry(width, height);
+    card.translate(0, height / 2, 0);
+    card.rotateX(-0.34);
+    card.translate(0, 0, 0.03);
+    card.rotateY((k / 3) * Math.PI * 2);
+    const back = card.clone();
+    const index = back.index!;
+    for (let i = 0; i < index.count; i += 3) {
+      const a = index.getX(i);
+      index.setX(i, index.getX(i + 1));
+      index.setX(i + 1, a);
+    }
+    cards.push(card, back);
+  }
+  return upturned(mergeGeometries(cards));
+}
+
+/** A fern: fronds arching out from one crown, each a bent strip. */
+export function fernFronds(): THREE.BufferGeometry {
+  const fronds: THREE.BufferGeometry[] = [];
+  const count = 7;
+  for (let k = 0; k < count; k++) {
+    // Segments run along the frond: z outward, rising then drooping.
+    const frond = new THREE.PlaneGeometry(0.2, 1, 1, 4);
+    const at = frond.attributes.position!;
+    const reach = 0.42 + ((k * 3) % count) * 0.018;
+    for (let i = 0; i < at.count; i++) {
+      const t = at.getY(i) + 0.5;
+      at.setXYZ(
+        i,
+        at.getX(i),
+        0.02 + Math.sin(t * Math.PI * 0.82) * 0.19,
+        t * reach,
+      );
+    }
+    frond.rotateY((k / count) * Math.PI * 2 + (k % 2) * 0.22);
+    const under = frond.clone();
+    const index = under.index!;
+    for (let i = 0; i < index.count; i += 3) {
+      const a = index.getX(i);
+      index.setX(i, index.getX(i + 1));
+      index.setX(i + 1, a);
+    }
+    fronds.push(frond, under);
+  }
+  return upturned(mergeGeometries(fronds));
+}
+
+/** Point every normal up, so cards take the same light as the ground. */
+function upturned(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
+  const normals = geometry.attributes.normal!;
+  for (let i = 0; i < normals.count; i++) normals.setXYZ(i, 0, 1, 0);
+  return geometry;
 }
 
 function touchesWater(map: MapView, idx: number): boolean {
@@ -89,9 +152,37 @@ function touchesGrass(map: MapView, idx: number): boolean {
   return false;
 }
 
+/** A stand-in's material is never seen: it is drawn into the shadow map
+ * only, where three paints everything its own way. */
+export const standInMaterial = new THREE.MeshBasicMaterial();
+
+/**
+ * Make a mesh that is drawn into the shadow map and nowhere else.
+ *
+ * A leafy tree is several hundred triangles, most of them cards the shadow
+ * map has to cut out texel by texel, while the shadow it throws from this
+ * height is a few dark lumps — so a much plainer shape throws it instead.
+ * three asks the same questions of both passes before drawing a mesh, but
+ * it reads an instanced mesh's count only as it draws: no instances for the
+ * picture, all of them for the shadow, which has hooks of its own.
+ */
+function castOnly(mesh: THREE.InstancedMesh): void {
+  let count = 0;
+  mesh.onBeforeRender = () => {
+    count = mesh.count;
+    mesh.count = 0;
+  };
+  mesh.onAfterRender = () => {
+    mesh.count = count;
+  };
+}
+
 /** One archetype's instances within one chunk of the grid. */
 interface Chunk {
   mesh: THREE.InstancedMesh;
+  /** What casts for `mesh`, from the same instance matrices, when its
+   * geometry brought a plainer shape for the purpose (userData.shadow). */
+  caster?: THREE.InstancedMesh;
   cursor: number;
 }
 
@@ -296,12 +387,12 @@ export class ScatterMesh {
     // Natural doodads, all derived from the tiles (nothing to author or
     // save): lily pads drifting on open shallows, reed clumps against the
     // banks, stray pebbles in the meadows, scrub bushes thickening the
-    // forest fringes, wildflowers on the lush ground.
+    // forest fringes, ferns in the damp shade by wood and water.
     const lilyTiles: number[] = [];
     const reedTiles: number[] = [];
     const pebbleTiles: number[] = [];
     const bushTiles: number[] = [];
-    const flowerTiles: number[] = [];
+    const fernTiles: number[] = [];
     const deadTreeTiles: number[] = [];
     for (let i = 0; i < tiles; i++) {
       const res = map.resource[i];
@@ -336,8 +427,12 @@ export class ScatterMesh {
           (map.height[i]! > 0.75 ? 0.012 : touchesWood(map, i) ? 0.02 : 0.002)
         ) {
           deadTreeTiles.push(i);
-        } else if (map.height[i]! < 1.0 && hash2(i, 463) < 0.06)
-          flowerTiles.push(i);
+        } else if (
+          map.height[i]! < 1.0 &&
+          hash2(i, 463) <
+            (touchesWood(map, i) || touchesWater(map, i) ? 0.3 : 0.008)
+        )
+          fernTiles.push(i);
       }
       if (
         map.terrain[i] === Terrain.Rock &&
@@ -398,10 +493,10 @@ export class ScatterMesh {
             receiveShadow: false,
           },
         );
-        // The horizon's stands: identical geometry, no shadow pass.
+        // The horizon's stands: a lighter build, no shadow pass.
         this.#addArchetype(
           `treeFar${i}`,
-          geo,
+          trees.farGeometries?.[i] ?? geo,
           trees.material,
           scale(farGroveTiles, TREES_PER_TILE),
           {
@@ -488,7 +583,7 @@ export class ScatterMesh {
       this.#addArchetype(
         'reed',
         doodads.reed,
-        doodads.material,
+        doodads.reedMaterial ?? doodads.material,
         spread(reedTiles, 2),
         {
           castShadow: false,
@@ -537,10 +632,10 @@ export class ScatterMesh {
       );
     }
     this.#addArchetype(
-      'flower',
-      crossedQuads(0.5, 0.4),
-      foliageMaterial(makeFlowerSprite()),
-      spread(flowerTiles, 2),
+      'fern',
+      fernFronds(),
+      foliageMaterial(makeFernSprite()),
+      spread(fernTiles, 2),
       {castShadow: false, receiveShadow: true},
     );
 
@@ -595,8 +690,8 @@ export class ScatterMesh {
         this.#cosmetic.add(i);
       }
     }
-    for (const i of flowerTiles) {
-      this.#placeFlowers(i);
+    for (const i of fernTiles) {
+      this.#placeFerns(i);
       this.#cosmetic.add(i);
     }
     if (this.#doodads) {
@@ -619,8 +714,10 @@ export class ScatterMesh {
         // nothing and still be walked and frustum-tested every frame, for
         // both cameras, so it goes.
         if (chunk.cursor === 0) {
-          chunk.mesh.removeFromParent();
-          chunk.mesh.dispose();
+          for (const mesh of [chunk.mesh, chunk.caster]) {
+            mesh?.removeFromParent();
+            mesh?.dispose();
+          }
           a.chunks[c] = undefined;
           continue;
         }
@@ -635,6 +732,10 @@ export class ScatterMesh {
         // grove was felled would take the parked instances (dropped to
         // y=-100, see removeTile) into its bounds and never cull again.
         chunk.mesh.computeBoundingSphere();
+        if (chunk.caster) {
+          chunk.caster.count = chunk.cursor;
+          chunk.caster.computeBoundingSphere();
+        }
       }
     }
   }
@@ -832,7 +933,7 @@ export class ScatterMesh {
     }
   }
 
-  /** The instanced meshes of one kind ('flower', 'reed', ...): for a
+  /** The instanced meshes of one kind ('fern', 'reed', ...): for a
    * caller that dresses them (the start screen sways its meadow). */
   meshesOf(name: string): THREE.InstancedMesh[] {
     const chunks = this.#archetypes.get(name)?.chunks ?? [];
@@ -847,6 +948,9 @@ export class ScatterMesh {
     opts?: {castShadow?: boolean; receiveShadow?: boolean},
   ): void {
     const chunks = Array.from<Chunk | undefined>({length: this.#chunkCount});
+    const standIn = geometry.userData.shadow as
+      | THREE.BufferGeometry
+      | undefined;
     for (let c = 0; c < this.#chunkCount; c++) {
       const cap = capacity[c]!;
       if (cap === 0) continue;
@@ -856,6 +960,19 @@ export class ScatterMesh {
       mesh.count = 0;
       this.group.add(mesh);
       chunks[c] = {mesh, cursor: 0};
+      if (standIn && mesh.castShadow) {
+        const caster = new THREE.InstancedMesh(standIn, standInMaterial, cap);
+        // One buffer between them, so whatever moves or fells a tree moves
+        // or fells its shadow.
+        caster.instanceMatrix = mesh.instanceMatrix;
+        caster.castShadow = true;
+        caster.receiveShadow = false;
+        caster.count = 0;
+        castOnly(caster);
+        mesh.castShadow = false;
+        this.group.add(caster);
+        chunks[c]!.caster = caster;
+      }
     }
     this.#archetypes.set(name, {chunks, byTile: new Map()});
   }
@@ -919,8 +1036,8 @@ export class ScatterMesh {
           h * (0.8 + hash2(seed, 5) * 0.35),
           hash2(seed, 4) * Math.PI * 2,
           0xffffff,
-          warm > 0.85 ? 0.35 : warm * 0.22,
-          warm > 0.85 ? 0xc8a050 : 0x6a8f4a,
+          warm > 0.85 ? 0.4 : warm * 0.35,
+          warm > 0.85 ? 0xecd08c : 0xb4c8a8,
           (hash2(seed, 7) - 0.5) * 0.1,
         );
       }
@@ -1024,10 +1141,10 @@ export class ScatterMesh {
       const jx = 0.2 + hash2(tile * 2 + k, 467) * 0.6;
       const jz = 0.2 + hash2(tile * 2 + k, 468) * 0.6;
       // The models are span-normalized (a unit footprint), so this is how
-      // much of a tile a shrub covers — well under half, or it reads as a
-      // hedge. The sprite is sized by its own height instead.
+      // much of a tile a shrub covers. The sprite is sized by its own
+      // height instead.
       const s = modeled
-        ? 0.34 + hash2(tile + k, 469) * 0.24
+        ? 0.46 + hash2(tile + k, 469) * 0.36
         : 0.62 + hash2(tile + k, 469) * 0.5;
       const warm = hash2(tile + k, 470);
       const species = (hash2(tile * 2 + k, 466) * this.#bushSpecies) | 0;
@@ -1043,17 +1160,16 @@ export class ScatterMesh {
         s,
         hash2(tile + k, 472) * Math.PI * (modeled ? 2 : 1),
         0xffffff,
-        // The forest pack's foliage is a bright lime against this game's
-        // deeper woodland greens, so the models are pulled well down
-        // toward the valley's own palette; the odd shrub turns dusty.
+        // The modeled shrubs carry their own greens; the odd one turns
+        // dusty.
         modeled
           ? warm > 0.88
-            ? 0.6
-            : 0.45 + warm * 0.25
+            ? 0.5
+            : warm * 0.3
           : warm > 0.86
             ? 0.3
             : warm * 0.18,
-        modeled && warm > 0.88 ? 0xa89a5e : modeled ? 0x4f7a34 : 0x86a860,
+        modeled ? (warm > 0.88 ? 0xd8c48a : 0xb4c8a8) : 0x86a860,
       );
     }
   }
@@ -1076,36 +1192,33 @@ export class ScatterMesh {
       h * (0.75 + hash2(tile, 496) * 0.3),
       hash2(tile, 497) * Math.PI * 2,
       0xffffff,
-      // Instance color multiplies the palette, so it can darken bark but
-      // never desaturate it: the pack's bare wood is a hot orange, and
-      // only a heavy, cool multiply brings it down to weathered timber.
-      0.7 + hash2(tile, 498) * 0.2,
-      0x655e50,
+      hash2(tile, 498) * 0.5,
+      0xa89c8c,
       (hash2(tile, 499) - 0.5) * 0.09,
     );
   }
 
-  /** Wildflower clumps on the lush meadow, tinted bloom by bloom. */
-  #placeFlowers(tile: number): void {
+  /** Ferns in the damp: one or two to a tile, none the same size. */
+  #placeFerns(tile: number): void {
     const tx = tileX(tile, this.#size);
     const ty = tileY(tile, this.#size);
     for (let k = 0; k < 2; k++) {
       if (k === 1 && hash2(tile, 475) < 0.5) continue;
       const jx = 0.15 + hash2(tile * 2 + k, 476) * 0.7;
       const jz = 0.15 + hash2(tile * 2 + k, 477) * 0.7;
-      const s = 0.7 + hash2(tile + k, 478) * 0.5;
+      const s = 0.55 + hash2(tile + k, 478) * 0.5;
       this.#put(
-        'flower',
+        'fern',
         tile,
         tx + jx,
-        this.#heights.at(tx + jx, ty + jz) + 0.18 * s,
+        this.#heights.at(tx + jx, ty + jz) - 0.01,
         ty + jz,
         s,
         s,
-        hash2(tile + k, 479) * Math.PI,
+        hash2(tile + k, 479) * Math.PI * 2,
         0xffffff,
-        hash2(tile + k, 480) * 0.25,
-        0xf0e0b0,
+        hash2(tile + k, 480) * 0.5,
+        0x9a9a58,
       );
     }
   }

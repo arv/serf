@@ -59,9 +59,9 @@ const BAKED = yieldOf(BuildingTypeId.bakery, GoodId.food);
  */
 export const GROUP_DESC: Record<BuildGroupLabel, string> = {
   Village:
-    'Homes, the two trades that raise them, and the Smith that tools every other. With them go the Abbey and the silver mine that pays for its research and for every hand you hire.',
-  Food: 'The bread chain end to end, from the well that waters it to the oven. Two stand outside it: the fishery, which needs no chain at all, and the brewery, which bids against the mill for the same wheat.',
-  Arms: 'Iron out of the hillside, and the two yards that make soldiers of what the Smith forges. The tower and the deep gold seam come later, when there is something worth defending and something worth gilding.',
+    'Homes, the two trades that raise them, and the Swordsmith that tools every other. With them go the Pagoda and the silver mine that pays for its research and for every hand you hire.',
+  Food: 'The rice chain end to end, from the well that waters it to the oven. Two stand outside it: the fishery, which needs no chain at all, and the sake brewery, which bids against the mill for the same rice.',
+  Arms: 'Iron out of the hillside, and the two yards that make soldiers of what the Swordsmith forges. The tower and the deep gold seam come later, when there is something worth defending and something worth gilding.',
 };
 
 export const BUILDING_DESC: Record<BuildingTypeId, string> = {
@@ -76,16 +76,16 @@ export const BUILDING_DESC: Record<BuildingTypeId, string> = {
   [BuildingTypeId.well]:
     'A shaft and a windlass, with nobody posted to it. Whoever needs water comes and draws it.',
   [BuildingTypeId.wheatFarm]:
-    'Water in, standing wheat out. The mill and the brewery both draw on it, so one farm rarely stays enough.',
+    'Water in, standing rice out. The mill and the sake brewery both draw on it, so one farm rarely stays enough.',
   [BuildingTypeId.mill]:
-    'Grinds wheat into flour, and keeps no resident. It is slower than the farm feeding it by design, so one mill serves two.',
-  [BuildingTypeId.bakery]: `Flour and water in, ${BAKED} loaves out. The far end of the bread chain, and the best food rate in the game once the chain stands.`,
+    'Pounds rice into white rice, and keeps no resident. It is slower than the farm feeding it by design, so one mill serves two.',
+  [BuildingTypeId.bakery]: `White Rice and water in, ${BAKED} rice balls out. The far end of the rice chain, and the best food rate in the game once the chain stands.`,
   [BuildingTypeId.fishery]:
     'One hut, one hand, and a pier that has to touch water. Nothing goes in, and the food comes out slowly.',
   [BuildingTypeId.brewery]:
-    'Wheat and water into ale, for the Abbey’s festivals and for the casks at the barracks and the range. It wants Brewing studied first, and it is priced in stone rather than wood.',
+    'Rice and water into sake, for the Pagoda’s matsuri and for the casks at the dojo and the range. It wants Brewing studied first, and it is priced in stone rather than wood.',
   [BuildingTypeId.ironMine]:
-    'Cut into the hillside over an iron seam. Ironworking gates it, and every Smith recipe but the bow and the fishing rod starts here.',
+    'Cut into the hillside over an iron seam. Ironworking gates it, and every Swordsmith recipe but the yumi and the fishing rod starts here.',
   [BuildingTypeId.silverMine]:
     'The treasury. Silver pays for recruits and for every study, and nothing gates the mine, so a village can dig for coin from the first minute.',
   [BuildingTypeId.goldMine]:
@@ -93,57 +93,58 @@ export const BUILDING_DESC: Record<BuildingTypeId, string> = {
   [BuildingTypeId.weaponsmith]:
     'The only place tools and weapons come from. The roof is ungated so no village can lock itself out of tools, and the recipes are gated one at a time instead.',
   [BuildingTypeId.abbey]:
-    'Where research happens, and where delivered ale becomes a festival. A study’s goods are carried here before the books open, so keep it within reach of your serfs. No resident.',
+    'Where research happens, and where delivered sake becomes a matsuri. A study’s goods are carried here before the books open, so keep it within reach of your peasants. No resident.',
   [BuildingTypeId.barracks]:
-    'Bread, a forged weapon and a walking serf make a knight or a spearman. The rally flag on its door is where the finished ones march.',
+    'Rice, a forged weapon and a walking peasant make a samurai or an ashigaru. The rally flag on its door is where the finished ones march.',
   [BuildingTypeId.archeryRange]:
-    'Bread, a bow and a serf make an archer, on a queue of its own. Bows and steel muster side by side rather than one behind the other. Like the barracks, it flies a rally flag for the finished ones.',
+    'Rice, a yumi and a peasant make an archer, on a queue of its own. Yumi and steel muster side by side rather than one behind the other. Like the dojo, it flies a rally flag for the finished ones.',
   [BuildingTypeId.guardTower]: `${BUILDING_DEFS[BuildingTypeId.guardTower].garrison?.capacity ?? 0} archers on the roof, hitting harder and farther than the same number on the grass. Until one is free, the levy holds it with stones.`,
   [BuildingTypeId.roadSite]:
     'A single tile of paving, placed by the Masonry road pass rather than by hand. When it finishes, the trail beneath it is stone for good.',
   [BuildingTypeId.monument]:
     'The other way to win: finish it and the valley is yours without razing a thing. Raise it wherever you like — the gold in its price is dug and carted from the seam either way. Every rival is told the moment the first load lands, and a half-built one has a fifth of its finished hit points.',
   [BuildingTypeId.salvage]:
-    'What a demolition leaves behind: half the materials and everything the building held, piled where it stood. Serfs cart it to the stores, or a nearby site draws on it directly.',
+    'What a demolition leaves behind: half the materials and everything the building held, piled where it stood. Peasants cart it to the stores, or a nearby site draws on it directly.',
 };
 
 export const UNIT_DESC: Record<UnitTypeId, string> = {
   [UnitTypeId.serf]:
     'Hauls every good, raises every building, and takes whatever post the village needs next. Order him to attack (A) and he fights at about a fifth of a raider’s output, and takes up room on the field for as long as that order stands.',
   [UnitTypeId.worker]:
-    'A serf who took a post. He lives at his building and works its trade, and the trade stops with the building.',
+    'A peasant who took a post. He lives at his building and works its trade, and the trade stops with the building.',
   [UnitTypeId.knight]:
-    'The heavy line. Slow, armored, and the unit that walks through spearmen.',
+    'The heavy line. Slow, armored, and the unit that walks through ashigaru.',
   [UnitTypeId.spearman]:
-    'Fast and cheap, first to any fight, and the counter to archers. Melts against knights.',
-  [UnitTypeId.archer]: `Range ${UNIT_DEFS[UnitTypeId.archer].combat?.range ?? 0}, and the pick of a tower garrison. Kites knights, and dies to anything light that reaches it.`,
+    'Fast and cheap, first to any fight, and the counter to archers. Melts against samurai.',
+  [UnitTypeId.archer]: `Range ${UNIT_DEFS[UnitTypeId.archer].combat?.range ?? 0}, and the pick of a tower garrison. Kites samurai, and dies to anything light that reaches it.`,
   [UnitTypeId.bandit]:
     'The raiders’ line infantry. Light, quick, and fond of buildings that cannot fight back.',
   [UnitTypeId.banditArcher]:
-    'The raiders’ bow. Softer than yours, but a wave of them still outranges a village with no answer.',
+    'The raiders’ yumi. Softer than yours, but a wave of them still outranges a village with no answer.',
   [UnitTypeId.marauder]:
-    'The raiders’ heavy, near enough a knight, and the sign a late wave means it. Bring bows and walls, because spears are the wrong answer to armor.',
+    'The raiders’ heavy, near enough a samurai, and the sign a late wave means it. Bring yumi and walls, because yari are the wrong answer to armor.',
 };
 
 export const GOOD_DESC: Record<GoodId, string> = {
-  [GoodId.water]: 'Drawn at the well. Bread, ale and the farm all start here.',
-  [GoodId.wheat]: 'The crop. It grinds into flour and it brews into ale.',
+  [GoodId.water]: 'Drawn at the well. Rice, sake and the farm all start here.',
+  [GoodId.wheat]: 'The crop. It grinds into white rice and it brews into sake.',
   [GoodId.wood]:
-    'Timber from the woodcutter. The first cost of nearly every roof, and the whole of a bow.',
+    'Timber from the woodcutter. The first cost of nearly every roof, and the whole of a yumi.',
   [GoodId.stone]: 'Quarried rock. Walls, towers, millstones and roads.',
   [GoodId.iron]:
-    'Ore out of the iron mine. The Smith turns it into every serious weapon and most tools.',
+    'Ore out of the iron mine. The Swordsmith turns it into every serious weapon and most tools.',
   [GoodId.silver]:
-    'The coin. It hires serfs and funds every study, and it is the one good every plan runs short of.',
+    'The coin. It hires peasants and funds every study, and it is the one good every plan runs short of.',
   [GoodId.gold]:
     'The deep metal. It pays for the Monument and for Gilded Arms, and for nothing else.',
-  [GoodId.sword]: `The knight’s weapon, ${forgeCost(GoodId.sword, GoodId.iron)} iron to a haft. No sword, no knight.`,
+  [GoodId.sword]: `The samurai’s weapon, ${forgeCost(GoodId.sword, GoodId.iron)} iron to a haft. No katana, no samurai.`,
   [GoodId.spear]:
-    'The spearman’s arm. Iron and wood, and the cheapest way to put a soldier in the field.',
+    'The ashigaru’s arm. Iron and wood, and the cheapest way to put a soldier in the field.',
   [GoodId.bow]: `${forgeCost(GoodId.bow, GoodId.wood)} wood and no iron, once Archery is read. The weapon a poor village can still field.`,
   [GoodId.ale]:
-    'Brewed from wheat and water. The Abbey drinks it as festivals, and with Ale Rations the barracks and the range drink it as faster training.',
-  [GoodId.flour]: 'Milled wheat, halfway to bread. Only the bakery wants it.',
+    'Brewed from rice and water. The Pagoda drinks it as matsuri, and with Sake Rations the dojo and the range drink it as faster training.',
+  [GoodId.flour]:
+    'Hulled and polished, halfway to the table. Only the bento kitchen wants it.',
   [GoodId.food]:
     'What soldiers train on and the village fights for. Baked at the oven, or pulled off the shore.',
   [GoodId.axe]:
@@ -154,7 +155,7 @@ export const GOOD_DESC: Record<GoodId, string> = {
     'The farmer’s tool. One per farm, handed back if the post is ever dismissed.',
   [GoodId.hammer]:
     'The builder’s tool, loaned rather than owned. Every site borrows one and returns it at the topping-out, so hammers cap how many roofs rise at once.',
-  [GoodId.cauldron]: 'The tool of the bakery and the brewery both.',
+  [GoodId.cauldron]: 'The tool of the bento kitchen and the sake brewery both.',
   [GoodId.rod]:
     'The fisher’s rod. Wood only, so the shore stays reachable for a village with no ore.',
 };

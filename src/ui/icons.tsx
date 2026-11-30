@@ -13,10 +13,8 @@ type UnitTypeId = Enum<typeof UnitTypeId>;
 
 /** The log's body and every haft: one wood tone across the tools. */
 const WOOD_TONE = '#b8733f';
-/** The bow's stave, stroked twice (dark rim, light core). */
-const BOW_STAVE = 'M15 5Q40 24 15 43';
-/** The tankard's handle, stroked twice (dark rim, light core). */
-const ALE_HANDLE = 'M31 25A5 5 0 0 1 41 25V29A5 5 0 0 1 31 29Z';
+/** The yumi's stave, longer above the grip than below it. */
+const BOW_STAVE = 'M15 3C30 6 36 14 30 28C27 36 24 41 15 45';
 
 /**
  * Good glyphs, from the HUD-restyle handoff: chunky fills in a 48-unit box,
@@ -36,43 +34,14 @@ const PATHS: Record<GoodId, () => JSX.Element> = {
       <ellipse cx="18.5" cy="29" rx="2.5" ry="5" fill="#c4e4ff" stroke="none" />
     </>
   ),
-  // Wheat ear: stalk + five grains
+  // Rice sheaf: straw tied at the waist, ears nodding
   [GoodId.wheat]: () => (
     <>
-      <rect x="22" y="14" width="4" height="30" rx="2" fill="#d9a52a" />
-      <ellipse cx="24" cy="10" rx="4.5" ry="6.5" fill="#f5c93f" />
-      <ellipse
-        cx="16.5"
-        cy="19"
-        rx="4.5"
-        ry="6.5"
-        fill="#f5c93f"
-        transform="rotate(-35 16.5 19)"
-      />
-      <ellipse
-        cx="31.5"
-        cy="19"
-        rx="4.5"
-        ry="6.5"
-        fill="#f5c93f"
-        transform="rotate(35 31.5 19)"
-      />
-      <ellipse
-        cx="16.5"
-        cy="29"
-        rx="4.5"
-        ry="6.5"
-        fill="#f5c93f"
-        transform="rotate(-35 16.5 29)"
-      />
-      <ellipse
-        cx="31.5"
-        cy="29"
-        rx="4.5"
-        ry="6.5"
-        fill="#f5c93f"
-        transform="rotate(35 31.5 29)"
-      />
+      <path d="M19 27 12 43H36L29 27Z" fill="#b5a13e" />
+      <path d="M20 28C12 22 7 16 8 7C16 9 22 17 23 28Z" fill="#f2c230" />
+      <path d="M28 28C36 22 41 16 40 7C32 9 26 17 25 28Z" fill="#f2c230" />
+      <path d="M24 28C18 20 19 10 24 4C29 10 30 20 24 28Z" fill="#ffd95a" />
+      <rect x="16" y="26" width="16" height="6" rx="2" fill="#8d5a28" />
     </>
   ),
   // Log with end-grain
@@ -135,74 +104,88 @@ const PATHS: Record<GoodId, () => JSX.Element> = {
       <path d="M14 16H28" fill="none" stroke="#fff0a8" stroke-width="2.5" />
     </>
   ),
-  // Straight sword: blade, gilt crossguard, grip and pommel
+  // Katana: curved blade, round guard, wrapped grip
   [GoodId.sword]: () => (
-    <g transform="rotate(45 24 24)">
-      <path d="M24 1 29 7V30H19V7Z" fill="#e3e9ed" />
-      <rect x="13" y="29" width="22" height="6" rx="3" fill="#d9a52a" />
-      <rect x="21.5" y="35" width="5" height="8" fill="#8a4f2a" />
-      <circle cx="24" cy="45" r="3" fill="#f5c93f" />
+    <g transform="rotate(42 24 24)">
+      <path d="M21 31C20 20 22 9 31 1C28 11 27 21 27 31Z" fill="#e3e9ed" />
+      <ellipse cx="24" cy="32" rx="9" ry="3.5" fill="#e0a824" />
+      <rect x="21" y="35" width="6" height="12" rx="2" fill="#26222c" />
+      <path
+        d="M22 38 26 41M22 42 26 45"
+        fill="none"
+        stroke="#f4ecda"
+        stroke-width="2"
+      />
     </g>
   ),
-  // Spear: shaft + diamond head
+  // Yari: long straight head over a red tassel
   [GoodId.spear]: () => (
     <g transform="rotate(40 24 24)">
-      <rect x="22" y="15" width="4" height="31" rx="2" fill={WOOD_TONE} />
-      <path d="M24 1 31 13 24 19 17 13Z" fill="#d6dde2" />
+      <rect x="22" y="18" width="4" height="29" rx="2" fill={WOOD_TONE} />
+      <path d="M24 0 28 9 26 17H22L20 9Z" fill="#d6dde2" />
+      <path d="M22 16H26L31 25H17Z" fill="#c8341f" />
     </g>
   ),
-  // Bow: stave with string
+  // Yumi: the long asymmetric bow, gripped low
   [GoodId.bow]: () => (
     <>
-      <path d={BOW_STAVE} fill="none" stroke="#9a5e28" stroke-width="7" />
-      <path d={BOW_STAVE} fill="none" stroke="#d6934a" stroke-width="3" />
-      <path d="M15 6V42" fill="none" stroke="#f4ecda" stroke-width="2" />
+      <path d={BOW_STAVE} fill="none" stroke="#2c1a10" stroke-width="7" />
+      <path d={BOW_STAVE} fill="none" stroke="#8a5428" stroke-width="3" />
+      <path d="M15 3V45" fill="none" stroke="#f4ecda" stroke-width="2" />
+      <rect
+        x="24"
+        y="27"
+        width="7"
+        height="9"
+        rx="2"
+        fill="#c8341f"
+        transform="rotate(14 27 31)"
+      />
     </>
   ),
-  // Tankard: mug, handle, foam head
+  // Komodaru: a sake cask in straw matting
   [GoodId.ale]: () => (
     <>
-      <path d={ALE_HANDLE} fill="none" stroke="#b8741f" stroke-width="6" />
-      <path d={ALE_HANDLE} fill="none" stroke="#e39a34" stroke-width="2" />
-      <rect x="10" y="15" width="24" height="27" rx="4" fill="#e39a34" />
-      <path d="M16 22V36" fill="none" stroke="#f7c26b" stroke-width="2.5" />
-      <circle cx="14" cy="15" r="5.5" fill="#fff6e0" />
-      <circle cx="22" cy="12" r="6.5" fill="#fff6e0" />
-      <circle cx="30" cy="15" r="5.5" fill="#fff6e0" />
+      <path d="M11 13H37L35 40Q24 45 13 40Z" fill="#e4c986" />
+      <path
+        d="M11 20Q24 25 37 20M13 34Q24 39 35 34"
+        fill="none"
+        stroke="#7a5026"
+        stroke-width="3"
+      />
+      <ellipse cx="24" cy="13" rx="13" ry="4.5" fill="#fff1cf" />
+      <circle cx="24" cy="29" r="6" fill="#c8341f" />
     </>
   ),
-  // Sack, tied at the neck — the mill's output, and how flour travels
+  // Tawara: hulled rice in a roped straw bale
   [GoodId.flour]: () => (
     <>
       <path
-        d="M17 16Q10 24 10 32Q10 41 24 41Q38 41 38 32Q38 24 31 16Z"
-        fill="#f4ecda"
+        d="M10 15Q24 11 38 15Q44 26 38 37Q24 41 10 37Q4 26 10 15Z"
+        fill="#dbb862"
       />
-      <path d="M17 16 14 8Q19 11 24 8Q29 11 34 8L31 16Z" fill="#f4ecda" />
-      <rect x="15" y="14" width="18" height="5" rx="2.5" fill="#c9a36b" />
       <path
-        d="M16 30Q16 36 22 37"
+        d="M16 14Q13 26 16 39M32 14Q35 26 32 39"
         fill="none"
-        stroke="#fffaf0"
-        stroke-width="2.5"
+        stroke="#7a5026"
+        stroke-width="3.5"
       />
+      <path d="M20 20H28" fill="none" stroke="#f3d98f" stroke-width="2.5" />
     </>
   ),
-  // Round loaf, slashed across the crust
+  // Onigiri: a rice ball and its band of nori
   [GoodId.food]: () => (
     <>
-      <ellipse cx="24" cy="27" rx="18" ry="12" fill="#e39a4a" />
       <path
-        d="M12 22Q24 14 36 22"
-        fill="none"
-        stroke="#f5c07e"
-        stroke-width="2.5"
+        d="M24 6C30 6 43 29 41 35C39 42 9 42 7 35C5 29 18 6 24 6Z"
+        fill="#fbf7ea"
       />
+      <rect x="17" y="27" width="14" height="14" rx="1.5" fill="#1f3326" />
       <path
-        d="M15 25l3 5M22 23l3 5M29 25l3 5"
+        d="M20 15Q16 21 14 26"
         fill="none"
-        stroke="#b8672c"
-        stroke-width="3"
+        stroke="#ffffff"
+        stroke-width="2.5"
       />
     </>
   ),
@@ -221,13 +204,20 @@ const PATHS: Record<GoodId, () => JSX.Element> = {
       <path d="M4 20Q24 2 44 20L41 23Q24 12 7 23Z" fill="#9aa3aa" />
     </>
   ),
-  // Scythe: long snath, blade swept out from the heel. Shifted 1.5 left so
-  // the blade tip's outline clears the right edge of the box.
+  // Kama: the hand sickle
   [GoodId.scythe]: () => (
-    <g transform="translate(-1.5 0) rotate(12 24 24)">
-      <rect x="21" y="7" width="5" height="38" rx="2.5" fill={WOOD_TONE} />
-      <path d="M24 9Q38 1 46 13Q35 11 26 18Z" fill="#e3e9ed" />
-    </g>
+    <>
+      <rect
+        x="29"
+        y="14"
+        width="6"
+        height="31"
+        rx="3"
+        fill={WOOD_TONE}
+        transform="rotate(12 32 29)"
+      />
+      <path d="M36 15C26 4 12 7 6 22C15 15 24 15 33 21Z" fill="#d6dde2" />
+    </>
   ),
   // Smith's hammer: square steel head, straight haft
   [GoodId.hammer]: () => (

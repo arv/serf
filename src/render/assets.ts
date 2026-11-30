@@ -8,20 +8,17 @@ import {
   type BuildingDef,
 } from '../sim/defs/buildings';
 import * as BuildingTypeId from '../sim/defs/buildingTypeIdEnum.ts';
+import {applySurface, PaintedMaterial, Surface} from './buildingPaint';
 import {factionTint, TEAM_SWATCH_UV} from './factionPalette';
-import {GROUND_ANCHOR, GROUND_FIT} from './groundFit';
-import {makeBakehouse, makeFarmstead, makeMonument} from './procBuildings';
-import {
-  makeAshlar,
-  makeHeadframe,
-  makeOreChute,
-  makeSheerlegs,
-  makeSluice,
-  makeWindlassHouse,
-} from './procMines';
+import {GROUND_FIT} from './groundFit';
+import {rockMaterial} from './groundTexture';
+import {makeJapaneseTrees} from './japanTrees';
+import {mapMaterials} from './materials';
+import {loadPaintedTextures} from './paintedTextures';
+import {makeMonument} from './procBuildings';
+import {makeJapaneseBuilding, YAGURA_DECK} from './procJapan';
 import {makeFishSign, makeShoal} from './procParts';
-import {makeWindowGlows, type VoidPaint} from './procTraining';
-import * as ScatterPackNs from './scatterPackEnum.ts';
+import type {VoidPaint} from './procTraining';
 import {
   DEFAULT_FIGURE,
   figureForStrategy,
@@ -30,7 +27,6 @@ import {
 } from './statue';
 
 type BuildingTypeId = Enum<typeof BuildingTypeId>;
-export type ScatterPack = Enum<typeof ScatterPackNs>;
 
 /**
  * GLB asset pipeline: building, tree, rock and prop models loaded from the
@@ -40,85 +36,8 @@ export type ScatterPack = Enum<typeof ScatterPackNs>;
 
 const DIR = '/models/kaykit/';
 
-/**
- * Which KayKit Medieval Hexagon model (CC0, Kay Lousberg) plays each
- * building. All load the pack's "green" variant — the variants differ only
- * in the team-color swatch, which we repaint per owner (see
- * splitTeamColorGroups).
- */
-const BUILDING_FILES: Partial<Record<BuildingTypeId, string>> = {
-  [BuildingTypeId.storehouse]: 'building_castle_green.gltf',
-  [BuildingTypeId.house]: 'building_home_A_green.gltf',
-  [BuildingTypeId.woodcutter]: 'building_lumbermill_green.gltf',
-  // The quarry plays the mine too — see the note on ironMine below.
-  [BuildingTypeId.quarry]: 'building_mine_green.gltf',
-  [BuildingTypeId.well]: 'building_well_green.gltf',
-  // (No wheatFarm: the pack's farm_plot was one waist-high wheat slab —
-  // scenery, not a workplace. The farmstead is ours now, BUILT_BUILDINGS.)
-  [BuildingTypeId.mill]: 'building_windmill_green.gltf',
-  // (No bakery: it is the one building we model ourselves — BUILT_BUILDINGS.)
-  // Ours, modeled in the pack's own construction language rather than
-  // played by a pack model: a fisherman's hut with a boat by the gable, an
-  // anchor at the door and a net on its drying stand. (It wore the EXTRA
-  // shipyard before that, with the sailing ship cut off its roof.)
-  [BuildingTypeId.fishery]: 'building_fishery_green.gltf',
-  [BuildingTypeId.brewery]: 'building_tavern_green.gltf',
-  // The quarry and the three mines all play this one model — the pack's
-  // color variants only vary the team-color slot, which belongs to the
-  // owning faction now. What separates the four is the headworks standing
-  // in each one's yard; see BUILDING_DECOR below.
-  [BuildingTypeId.ironMine]: 'building_mine_green.gltf',
-  [BuildingTypeId.silverMine]: 'building_mine_green.gltf',
-  [BuildingTypeId.goldMine]: 'building_mine_green.gltf',
-  [BuildingTypeId.weaponsmith]: 'building_blacksmith_green.gltf',
-  [BuildingTypeId.barracks]: 'building_barracks_green.gltf',
-  // The pack shipped a range and nothing ever placed it: a fenced
-  // shooting lane with straw butts at the far end and a rack of staves
-  // under the shed. It reads apart from the barracks at village zoom on
-  // the fence alone, which is the whole reason the two can stand next to
-  // each other in a yard.
-  [BuildingTypeId.archeryRange]: 'building_archeryrange_green.gltf',
-  [BuildingTypeId.abbey]: 'building_church_green.gltf',
-  [BuildingTypeId.banditCamp]: 'building_tower_B_red.gltf',
-  // The pack ships four towers and only this one is a watchtower: a plain
-  // stone shaft with a crenellated parapet around an open plank deck. The
-  // other three all put something where a man should stand — B a coned
-  // roof under a finial (which is the bandits'), A a roofed gallery on
-  // posts, and the fourth a catapult. Being roofless is the whole point
-  // here, and it reads apart from the camp at a glance besides.
-  [BuildingTypeId.guardTower]: 'building_tower_base_green.gltf',
-};
-
-/**
- * Buildings with no pack model at all, modelled by us instead (see
- * procBuildings.ts). They go through the same mill as a loaded one —
- * normalized to the unit square, dressed from BUILDING_DECOR, split for
- * team color, scaled by footprint — and differ only in where the geometry
- * came from: a built building and a loaded one are drawn with the same
- * material and carry the team slot in the same atlas UVs, so nothing
- * downstream can tell the two apart.
- *
- * The bakery is here because every shell the pack could have lent it is
- * either a house or already someone else's: the blacksmith is a domed
- * stone oven, so any oven we add to a house shell reads as a second smithy
- * from the air.
- */
-const BUILT_BUILDINGS: Partial<
-  Record<
-    BuildingTypeId,
-    (piece: PieceFactory, packMaterial: THREE.Material | null) => THREE.Group
-  >
-> = {
-  [BuildingTypeId.bakery]: makeBakehouse,
-  // The farm is built rather than loaded so its field can be a place of
-  // work: walkable lanes between the rows, and the mowing circuit
-  // authored into the model as named marks (see makeFarmstead).
-  [BuildingTypeId.wheatFarm]: makeFarmstead,
-};
-
-/** Tints so buildings sharing a model read apart. Empty since the smiths
- * merged; the mechanism stays for the next shared model. */
-const TINTS: Partial<Record<BuildingTypeId, number>> = {};
+/** The pack model whose texture atlas the monument is still painted from. */
+const ATLAS_FILE = 'building_home_A_green.gltf';
 
 /** Clones a loaded pack prop, scaled to `span` across and keeping its own
  * vertical origin. Null when the name is not in DECOR_PROP_FILES. */
@@ -172,7 +91,7 @@ interface Decor {
  * should look like. `normalize` scales the template by 1/1.1111 (the
  * model's widest footprint span), so model units convert at *0.9.
  */
-const ROOF_Y = 1.26;
+const ROOF_Y = YAGURA_DECK;
 
 /**
  * How far out on that deck a man stands. The merlons close in at model
@@ -470,19 +389,6 @@ export const TRAINS: Partial<Record<BuildingTypeId, true>> = {
 };
 
 const BUILDING_DECOR: Partial<Record<BuildingTypeId, Decor[]>> = {
-  // No bakery entry: it dresses its own yard from procBuildings — hearth
-  // apron, arch, loaves — and a sack, a bucket and a log pile round its
-  // feet on top of that were clutter, not story.
-  [BuildingTypeId.mill]: [
-    {prop: 'sack', at: [-0.34, 0.34], size: 0.1, rot: 0.5},
-  ],
-  // A wheelbarrow parked on the front apron, nose toward the rows —
-  // workaday scenery, like the mines' carts. The wheat itself is the
-  // model's own (standing rows) and the live stock piles buildingSync
-  // stands just off the open front edge.
-  [BuildingTypeId.wheatFarm]: [
-    {prop: 'wheelbarrow', at: [0.29, 0.43], size: 0.1, rot: 1.0},
-  ],
   [BuildingTypeId.fishery]: [
     // The pier runs out of the front face, so the building's facing carries
     // it toward the water (see Building.facing). Long enough to overhang the
@@ -561,76 +467,20 @@ const BUILDING_DECOR: Partial<Record<BuildingTypeId, Decor[]>> = {
       name: 'towerPost1',
     },
   ],
-  // The four extraction posts. They share one pack model — a rock mound
-  // with a timbered adit — and used to share very nearly one look with it:
-  // empty-yarded they were the same building four times, and stocked they
-  // differed by three thumb-sized boulders that the mound hides at most
-  // camera yaws. What tells them apart now is what stands in the yard, and
-  // it is chosen to differ in *outline* rather than in tint, because tint
-  // is what village zoom takes away first:
-  //
-  //   quarry  sheerlegs over sawn ashlar — a bare triangle, no roof, no
-  //           wheel, no shaft; the one post of the four that works the
-  //           surface, which is also what the sim has it do
-  //   iron    an ore chute down to a trestle bin — a long low slant
-  //   silver  a roofed windlass over a shaft collar — the only roof
-  //   gold    a headframe with the winding wheel at the apex, and a
-  //           washing sluice — the only circle, on the tallest frame
-  //
-  // Each also carries permanent spoil in its own ore's color, so an idle
-  // post with nothing in its yard still says which ore it is. That is a
-  // different thing from the stock stacks buildingSync piles on the spots
-  // in MINE_SPOTS, and it stands clear of them, out on the mouth's left.
-  [BuildingTypeId.quarry]: [
-    {make: () => makeSheerlegs(), at: [0.34, 0.44], size: 1, rot: -0.5},
-    {make: () => makeAshlar(), at: [-0.38, 0.45], size: 1, rot: 0.35},
-    {prop: 'wheelbarrow', at: [0.06, 0.62], size: 0.15, rot: 0.85},
-  ],
-  [BuildingTypeId.ironMine]: [
-    {make: () => makeOreChute(), at: [0.36, 0.42], size: 1, rot: -0.3},
-    {prop: 'resources/Iron_Nugget_Large', at: [-0.42, 0.44], size: 0.13},
-    {
-      prop: 'resources/Iron_Nugget_Large',
-      at: [-0.28, 0.55],
-      size: 0.08,
-      rot: 1.9,
-    },
-    {prop: 'wheelbarrow', at: [0.06, 0.62], size: 0.15, rot: 0.85},
-  ],
-  [BuildingTypeId.silverMine]: [
-    {make: () => makeWindlassHouse(), at: [0.35, 0.43], size: 1, rot: -0.45},
-    {prop: 'resources/Silver_Nugget_Large', at: [-0.42, 0.44], size: 0.13},
-    {
-      prop: 'resources/Silver_Nugget_Large',
-      at: [-0.28, 0.55],
-      size: 0.08,
-      rot: 1.9,
-    },
-    {prop: 'sack', at: [-0.04, 0.61], size: 0.12, rot: 0.7},
-  ],
-  [BuildingTypeId.goldMine]: [
-    {make: () => makeHeadframe(), at: [0.34, 0.43], size: 1, rot: -0.55},
-    {make: () => makeSluice(), at: [-0.34, 0.5], size: 1, rot: 0.3},
-    {prop: 'resources/Gold_Nugget_Large', at: [-0.52, 0.3], size: 0.11},
-  ],
 };
 
 interface Assets {
   buildings: Map<BuildingTypeId, THREE.Group>;
-  /** Distinct tree species geometries (normalized: feet at 0, height 1). */
-  trees: THREE.BufferGeometry[];
+  /** The tree species (feet at 0, height 1) and the material they share. */
+  woods: ReturnType<typeof makeJapaneseTrees>;
   /** Rock variants, same normalization. */
   rocks: THREE.BufferGeometry[];
-  /** Water doodads: a flat lily pad (unit span) and a reed clump (unit height). */
+  /** A flat lily pad, unit span. */
   lily: THREE.BufferGeometry;
-  reed: THREE.BufferGeometry;
-  /** Forest pack: leafy shrubs (unit span) and bare trunks (unit height). */
-  bushes: THREE.BufferGeometry[];
-  deadTrees: THREE.BufferGeometry[];
-  /** Shared palette-textured material for trees and rocks. */
+  /** Shared palette-textured material for the pack's lily pads. */
   natureMaterial: THREE.Material;
-  /** The forest pack's own palette sheet. */
-  forestMaterial: THREE.Material;
+  /** Painted, mossy stone for the rocks. */
+  stoneMaterial: THREE.Material;
   /** Loaded pack prop scenes (wheelbarrow, resource piles...). */
   props: Map<string, THREE.Group>;
   /**
@@ -667,282 +517,6 @@ function bakeToGeometry(scene: THREE.Group): {
     parts.push(geo);
   });
   return {geometry: mergeGeometries(parts), map};
-}
-
-/**
- * Rebuild an indexed geometry without the triangles whose centroid falls
- * inside `box` (model space) — the scalpel for parts baked into a merged
- * mesh that we want to replace with animated ones.
- */
-function stripTrianglesInBox(
-  geo: THREE.BufferGeometry,
-  box: THREE.Box3,
-): THREE.BufferGeometry {
-  const index = geo.getIndex();
-  if (!index) return geo;
-  const out = geo.clone();
-  const pos = out.getAttribute('position');
-  const kept: number[] = [];
-  const v = new THREE.Vector3();
-  for (let i = 0; i < index.count; i += 3) {
-    const a = index.getX(i);
-    const b = index.getX(i + 1);
-    const c = index.getX(i + 2);
-    v.set(
-      (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3,
-      (pos.getY(a) + pos.getY(b) + pos.getY(c)) / 3,
-      (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3,
-    );
-    if (!box.containsPoint(v)) kept.push(a, b, c);
-  }
-  out.setIndex(kept);
-  return out;
-}
-
-/**
- * Lift whole pieces out of a baked mesh: every connected component whose
- * bounds lie inside one of `boxes` moves to a mesh of its own, beside the
- * source and under the same transform, tagged to lie on the ground
- * (groundFit.ts). The
- * pack bakes a building's yard into the building — a mine's rails, an
- * archery range's butts and targets — and those have to follow a slope the
- * walls must not.
- *
- * Components, not triangles: the pack duplicates vertices along hard edges,
- * so pieces are joined by shared position as well as by shared index, and a
- * piece is taken only if ALL of it is in one box. A box drawn loosely round
- * a yard cannot then nick the foot of a wall that happens to pass through.
- * Returns how many triangles moved.
- */
-function liftGroundPieces(
-  mesh: THREE.Mesh,
-  boxes: THREE.Box3[],
-  name: string,
-): number {
-  const geo = mesh.geometry as THREE.BufferGeometry;
-  const index = geo.getIndex();
-  const pos = geo.getAttribute('position');
-  if (!index || !mesh.parent) return 0;
-  const parent = Array.from({length: pos.count}, (_, i) => i);
-  const find = (i: number): number => {
-    while (parent[i] !== i) i = parent[i] = parent[parent[i]!]!;
-    return i;
-  };
-  const join = (a: number, b: number): void => {
-    parent[find(a)] = find(b);
-  };
-  const byPos = new Map<string, number>();
-  for (let i = 0; i < pos.count; i++) {
-    // Rounded to integers rather than toFixed, which spells -0 as "-0.0000"
-    // and would keep a vertex on an axis apart from its twin at +0.
-    const k = `${Math.round(pos.getX(i) * 1e4)},${Math.round(pos.getY(i) * 1e4)},${Math.round(pos.getZ(i) * 1e4)}`;
-    const seen = byPos.get(k);
-    if (seen === undefined) byPos.set(k, i);
-    else join(i, seen);
-  }
-  for (let i = 0; i < index.count; i += 3) {
-    join(index.getX(i), index.getX(i + 1));
-    join(index.getX(i + 1), index.getX(i + 2));
-  }
-  // Per component, the boxes that still hold every vertex seen so far.
-  const holds = new Map<number, THREE.Box3[]>();
-  const v = new THREE.Vector3();
-  for (let i = 0; i < pos.count; i++) {
-    const r = find(i);
-    v.fromBufferAttribute(pos, i);
-    holds.set(
-      r,
-      (holds.get(r) ?? boxes).filter(b => b.containsPoint(v)),
-    );
-  }
-  const inside = new Map<number, boolean>();
-  for (const [r, bs] of holds) inside.set(r, bs.length > 0);
-  const kept: number[] = [];
-  const taken: number[] = [];
-  for (let i = 0; i < index.count; i += 3) {
-    const a = index.getX(i);
-    (inside.get(find(a)) ? taken : kept).push(
-      a,
-      index.getX(i + 1),
-      index.getX(i + 2),
-    );
-  }
-  if (taken.length === 0) return 0;
-  const rest = geo.clone();
-  rest.setIndex(kept);
-  mesh.geometry = rest;
-  const lifted = geo.clone();
-  lifted.setIndex(taken);
-  const piece = new THREE.Mesh(lifted, mesh.material);
-  piece.name = name;
-  piece.castShadow = mesh.castShadow;
-  piece.receiveShadow = mesh.receiveShadow;
-  piece.position.copy(mesh.position);
-  piece.quaternion.copy(mesh.quaternion);
-  piece.scale.copy(mesh.scale);
-  piece.userData[GROUND_FIT] = 'drape';
-  mesh.parent.add(piece);
-  return taken.length / 3;
-}
-
-/** A GROUND_ANCHOR mark at a door, in a template's own (pre-normalize)
- * units: where buildingSync reads the ground level the building stands at. */
-function markGroundAnchor(scene: THREE.Object3D, x: number, z: number): void {
-  const mark = new THREE.Group();
-  mark.name = GROUND_ANCHOR;
-  mark.position.set(x, 0, z);
-  scene.add(mark);
-}
-
-/**
- * Pieces cut back *out* of a pack model, for the buildings we model
- * ourselves (BUILT_BUILDINGS). Kay already drew a door; drawing a second
- * one that is nearly but not quite his is how a hand-built building starts
- * to look like a mod. Cutting his out and hanging it in our wall is both
- * less work and a closer match than we could author.
- *
- * A piece is a box in the source model's own space plus the atlas cells to
- * keep inside it, because the interesting details are all coplanar with the
- * wall around them and a box alone cannot separate the two. Cells are
- * `col,row` of the atlas' 8x4 swatch grid (see hexagons_medieval.png);
- * `5,0` and `6,0` are its two timbers.
- */
-const PACK_PIECES: Record<
-  string,
-  {
-    file: string;
-    box: [number, number, number, number, number, number];
-    cells: string[];
-  }
-> = {
-  // The house's front door: an arched plank leaf in a timber frame, with a
-  // knob. The box stops just under the wall rail above it, and the cells
-  // drop the plaster reveal behind it — both of those belong to the house
-  // and would fight the wall we hang this in.
-  door: {
-    file: 'building_home_A_green.gltf',
-    box: [-0.115, -0.01, 0.25, 0.115, 0.335, 0.4],
-    cells: ['5,0', '6,0'],
-  },
-};
-
-/**
- * Which atlas cell a UV lands in, as `col,row` of the 8x4 swatch grid.
- *
- * Clamped, because a UV of exactly 1.0 floors to column 8 or row 4 — one
- * past the grid — and the cell string then matches nothing in a piece's
- * `cells` list, so cutPackPiece silently drops the triangle. A UV on the
- * far edge belongs to the last cell, not to one that does not exist.
- */
-function atlasCell(u: number, v: number): string {
-  const col = Math.min(7, Math.max(0, Math.floor(u * 8)));
-  const row = Math.min(3, Math.max(0, Math.floor(v * 4)));
-  return `${col},${row}`;
-}
-
-/**
- * Cut one PACK_PIECES entry out of its loaded model: the triangles whose
- * centroid is inside the box and whose atlas cell is listed, re-origined so
- * the piece is centered in x, stands on y=0, and presents its front face on
- * z=0 — which is how a wall-mounted piece wants to arrive.
- */
-function cutPackPiece(
-  scene: THREE.Group,
-  spec: (typeof PACK_PIECES)[string],
-): THREE.Mesh | null {
-  const [x0, y0, z0, x1, y1, z1] = spec.box;
-  const box = new THREE.Box3(
-    new THREE.Vector3(x0, y0, z0),
-    new THREE.Vector3(x1, y1, z1),
-  );
-  const cells = new Set(spec.cells);
-  let out: THREE.Mesh | null = null;
-  scene.traverse(o => {
-    if (out || !(o instanceof THREE.Mesh)) return;
-    const geo = o.geometry as THREE.BufferGeometry;
-    const index = geo.getIndex();
-    const pos = geo.getAttribute('position');
-    const uv = geo.getAttribute('uv');
-    if (!index || !uv) return;
-    const kept: number[] = [];
-    const v = new THREE.Vector3();
-    const bounds = new THREE.Box3();
-    // Whole triangles only: a centroid test alone also admits long slivers
-    // of NEIGHBOURING members — the house's wall rails run through the
-    // door's box, and their fragments came along with the cut and dangled
-    // beside the case once the piece was scaled up. A triangle is the
-    // piece's own only if all three corners are in the box (with a hair of
-    // tolerance for corners exactly on it).
-    const whole = box.clone().expandByScalar(0.012);
-    for (let i = 0; i < index.count; i += 3) {
-      const a = index.getX(i);
-      const b = index.getX(i + 1);
-      const c = index.getX(i + 2);
-      v.set(
-        (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3,
-        (pos.getY(a) + pos.getY(b) + pos.getY(c)) / 3,
-        (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3,
-      );
-      if (!box.containsPoint(v)) continue;
-      const inWhole = [a, b, c].every(i2 =>
-        whole.containsPoint(v.set(pos.getX(i2), pos.getY(i2), pos.getZ(i2))),
-      );
-      if (!inWhole) continue;
-      const cu = (uv.getX(a) + uv.getX(b) + uv.getX(c)) / 3;
-      const cv = (uv.getY(a) + uv.getY(b) + uv.getY(c)) / 3;
-      if (!cells.has(atlasCell(cu, cv))) continue;
-      kept.push(a, b, c);
-      for (const i2 of [a, b, c]) {
-        bounds.expandByPoint(
-          new THREE.Vector3(pos.getX(i2), pos.getY(i2), pos.getZ(i2)),
-        );
-      }
-    }
-    if (kept.length === 0) return;
-    // Compact to just the vertices the cut keeps. Re-indexing a clone would
-    // be shorter, but every bounds query in three reads the *position
-    // attribute*, not the index — so a clone that still carries the whole
-    // house's vertices reports the whole house's box, and `normalize` would
-    // then size the building we hang this in around a model it cannot see.
-    const remap = new Map<number, number>();
-    const px: number[] = [];
-    const nx: number[] = [];
-    const tx: number[] = [];
-    const idx: number[] = [];
-    const nor = geo.getAttribute('normal');
-    for (const i of kept) {
-      let j = remap.get(i);
-      if (j === undefined) {
-        j = remap.size;
-        remap.set(i, j);
-        px.push(pos.getX(i), pos.getY(i), pos.getZ(i));
-        if (nor) nx.push(nor.getX(i), nor.getY(i), nor.getZ(i));
-        tx.push(uv.getX(i), uv.getY(i));
-      }
-      idx.push(j);
-    }
-    const cut = new THREE.BufferGeometry();
-    cut.setAttribute('position', new THREE.Float32BufferAttribute(px, 3));
-    if (nor)
-      cut.setAttribute('normal', new THREE.Float32BufferAttribute(nx, 3));
-    cut.setAttribute('uv', new THREE.Float32BufferAttribute(tx, 2));
-    cut.setIndex(idx);
-    cut.translate(
-      -(bounds.min.x + bounds.max.x) / 2,
-      -bounds.min.y,
-      -bounds.max.z,
-    );
-    const m = new THREE.Mesh(cut, o.material);
-    m.castShadow = true;
-    m.receiveShadow = true;
-    m.userData.size = [
-      bounds.max.x - bounds.min.x,
-      bounds.max.y - bounds.min.y,
-      bounds.max.z - bounds.min.z,
-    ];
-    out = m;
-  });
-  return out;
 }
 
 /** Feet on y=0, footprint normalized to a unit square around the origin. */
@@ -1050,50 +624,23 @@ async function loadAssetBatch(menuOnly: boolean): Promise<boolean> {
   {
     const loader = new GLTFLoader();
     const types = menuOnly ? [BuildingTypeId.storehouse] : BUILDING_TYPES;
-    const files = new Set(
-      types.map(type => BUILDING_FILES[type]).filter(f => f !== undefined),
-    );
-    // The models we cut pieces out of. Usually already loaded as a shell of
-    // their own; listed anyway so a piece can come from a model no building
-    // happens to be using.
-    if (!menuOnly)
-      for (const p of Object.values(PACK_PIECES)) files.add(p.file);
-    const TREE_FILES = ['tree_single_A.gltf', 'tree_single_B.gltf'];
+    const files = new Set(menuOnly ? [] : [ATLAS_FILE]);
     const ROCK_FILES = [
       'rock_single_A.gltf',
       'rock_single_B.gltf',
       'rock_single_C.gltf',
     ];
     // Natural dressing the scatter system strews on its own: lily pads on
-    // still shallows, reed clumps against the banks.
-    const DOODAD_FILES = ['waterlily_A.gltf', 'waterplant_A.gltf'];
-    // KayKit's Forest Nature pack (CC0, see forest/LICENSE.txt), vendored
-    // a few models at a time: leafy shrubs for the woodland fringes and
-    // bare trunks for the dry ground. Its own palette texture, so these
-    // ride a material of their own.
-    // The leafy variants, not the pack's blobby ones: a 56-triangle cube
-    // of a shrub reads as a green crate at this camera distance.
-    const FOREST_BUSH_FILES = [
-      'forest/Bush_1_E_Color1.gltf',
-      'forest/Bush_1_F_Color1.gltf',
-      'forest/Bush_1_G_Color1.gltf',
-      'forest/Bush_2_E_Color1.gltf',
-    ];
-    // Slender snags only: the pack's sprawling variants are as wide as
-    // they are tall and read as orange stumps at map scale.
-    const FOREST_DEAD_FILES = [
-      'forest/Tree_Bare_2_A_Color1.gltf',
-      'forest/Tree_Bare_2_B_Color1.gltf',
-    ];
+    // still shallows. The reeds, shrubs and snags are ours (japanTrees.ts).
+    const DOODAD_FILES = ['waterlily_A.gltf'];
     const loaded = loadedScenes;
+    // Fetched beside the models, and wanted as soon as a material is made.
+    const painted = loadPaintedTextures();
     const results = await Promise.allSettled(
       [
         ...files,
-        ...TREE_FILES,
         ...ROCK_FILES,
         ...DOODAD_FILES,
-        ...FOREST_BUSH_FILES,
-        ...FOREST_DEAD_FILES,
         ...(menuOnly ? [] : DECOR_PROP_FILES.map(p => `${p}.gltf`)),
         ...(menuOnly ? [] : GLB_PROP_FILES),
       ].map(async f => {
@@ -1118,10 +665,9 @@ async function loadAssetBatch(menuOnly: boolean): Promise<boolean> {
     // from the previous batch when it publishes or clears the shared cache.
     const failed = results.find(result => result.status === 'rejected');
     if (failed) throw failed.reason;
+    await painted;
 
     let natureMap: THREE.Texture | null = null;
-    /** The forest pack ships its own palette sheet; keep it apart. */
-    let forestMap: THREE.Texture | null = null;
     // Normalize: base at 0, and unit HEIGHT for tall things (trees) or unit
     // FOOTPRINT for ground clutter — the pack is authored for hex tiles, so
     // rocks are wider than they are tall and must be sized by span or they
@@ -1129,11 +675,9 @@ async function loadAssetBatch(menuOnly: boolean): Promise<boolean> {
     const bakeNormalized = (
       f: string,
       bySpan = false,
-      pack: ScatterPack = ScatterPackNs.nature,
     ): THREE.BufferGeometry => {
       const {geometry: geo, map} = bakeToGeometry(loaded.get(f)!);
-      if (pack === ScatterPackNs.forest) forestMap ??= map;
-      else natureMap ??= map;
+      natureMap ??= map;
       geo.computeBoundingBox();
       const tb = geo.boundingBox!;
       geo.translate(
@@ -1148,25 +692,14 @@ async function loadAssetBatch(menuOnly: boolean): Promise<boolean> {
       geo.scale(s, s, s);
       return geo;
     };
-    const trees = assets?.trees ?? TREE_FILES.map(f => bakeNormalized(f));
+    // The woods are ours (japanTrees.ts), on a material of their own.
+    const woods = assets?.woods ?? makeJapaneseTrees();
     const rocks = assets?.rocks ?? ROCK_FILES.map(f => bakeNormalized(f, true));
-    // Lily pads lie flat (span-normalized like rocks); reeds stand (height).
+    // Lily pads lie flat, span-normalized like the rocks.
     const lily = assets?.lily ?? bakeNormalized('waterlily_A.gltf', true);
-    const reed = assets?.reed ?? bakeNormalized('waterplant_A.gltf');
-    // Shrubs are wider than tall — span-normalized, like the boulders.
-    // Bare trunks are tall things, sized by height like the live trees.
-    const bushes =
-      assets?.bushes ??
-      FOREST_BUSH_FILES.map(f => bakeNormalized(f, true, ScatterPackNs.forest));
-    const deadTrees =
-      assets?.deadTrees ??
-      FOREST_DEAD_FILES.map(f =>
-        bakeNormalized(f, false, ScatterPackNs.forest),
-      );
     const natureMaterial =
       assets?.natureMaterial ?? new THREE.MeshLambertMaterial({map: natureMap});
-    const forestMaterial =
-      assets?.forestMaterial ?? new THREE.MeshLambertMaterial({map: forestMap});
+    const stoneMaterial = assets?.stoneMaterial ?? rockMaterial();
 
     /** A prop clone scaled by footprint span, keeping its own y origin —
      * for props that are meant to sit into the ground rather than on it. */
@@ -1231,268 +764,23 @@ async function loadAssetBatch(menuOnly: boolean): Promise<boolean> {
       }
     };
 
-    const buildings = new Map(assets?.buildings);
-    for (const type of types) {
-      if (buildings.has(type)) continue;
-      const file = BUILDING_FILES[type];
-      if (file === undefined) continue;
-      const scene = loaded.get(file)!.clone();
-      if (type === BuildingTypeId.woodcutter) {
-        // The pack bakes stock into the lumbermill: a two-layer log pile
-        // along the west wall, three stacked planks and two loose boards
-        // out front, and little billet stacks against the east and south
-        // walls. None of it was ever hauled, and it stands right where the
-        // real stock piles up. Cut it (boxes validated component-by-
-        // component against the source mesh; the stump, the axe and the
-        // board on the saw bench are workshop character and stay). Main
-        // mesh only — the top mesh has a roof post grazing one box.
-        const CUT: [number, number, number, number, number, number][] = [
-          [-0.7, 0.008, -0.475, -0.425, 0.2, 0.235], // log pile, west wall
-          [0.0, -0.02, 0.35, 0.42, 0.155, 0.58], // three stacked planks, front
-          [0.08, 0.008, 0.148, 0.49, 0.09, 0.28], // two loose boards, porch
-          [0.565, 0.06, -0.14, 0.6, 0.18, 0.02], // billets, east wall
-          [-0.36, 0.06, -0.465, -0.19, 0.18, -0.425], // billets, south wall
-          [0.036, 0.06, -0.465, 0.145, 0.18, -0.425], // lone billet, south wall
-        ];
-        scene.traverse(o => {
-          if (
-            o instanceof THREE.Mesh &&
-            o.name === 'building_lumbermill_green'
-          ) {
-            for (const [x0, y0, z0, x1, y1, z1] of CUT) {
-              o.geometry = stripTrianglesInBox(
-                o.geometry as THREE.BufferGeometry,
-                new THREE.Box3(
-                  new THREE.Vector3(x0, y0, z0),
-                  new THREE.Vector3(x1, y1, z1),
-                ),
-              );
-            }
-          }
-        });
-      }
-      if (
-        type === BuildingTypeId.quarry ||
-        type === BuildingTypeId.ironMine ||
-        type === BuildingTypeId.silverMine ||
-        type === BuildingTypeId.goldMine
-      ) {
-        // The mine model bakes three spoil boulders at its mouth — stock
-        // that was never mined. Cut them (validated component-by-component
-        // like the lumbermill; the rocky mounds and frame lose at most a
-        // ground-level triangle each, hidden under the yard stock that
-        // stands in the same spots). Live ore re-fills the yard through
-        // buildingSync's YARDS table.
-        const CUT: [number, number, number, number, number, number][] = [
-          [-0.6, 0.01, 0.25, -0.27, 0.23, 0.57], // big boulder
-          [0.24, 0.01, 0.5, 0.42, 0.13, 0.68], // small boulder, east
-          [-0.73, 0.01, 0.37, -0.55, 0.16, 0.56], // small boulder, west
-        ];
-        scene.traverse(o => {
-          if (o instanceof THREE.Mesh && o.name === 'building_mine_green') {
-            for (const [x0, y0, z0, x1, y1, z1] of CUT) {
-              o.geometry = stripTrianglesInBox(
-                o.geometry as THREE.BufferGeometry,
-                new THREE.Box3(
-                  new THREE.Vector3(x0, y0, z0),
-                  new THREE.Vector3(x1, y1, z1),
-                ),
-              );
-            }
-          }
-        });
-        // The track out of the adit is five sleepers and two rails baked
-        // into the mound (validated component by component: 84 triangles,
-        // nothing else inside the box). It lies on the ground, and on a
-        // slope the ground falls away under it, so it is lifted out to be
-        // draped there (groundFit.ts) while the mound stays rigid. The door
-        // is the level the mine stands at: a hole in a hill is entered
-        // from the ground in front of it.
-        const mound = scene.getObjectByName('building_mine_green');
-        if (mound instanceof THREE.Mesh) {
-          liftGroundPieces(
-            mound,
-            [
-              new THREE.Box3(
-                new THREE.Vector3(-0.17, -0.01, -0.05),
-                new THREE.Vector3(0.17, 0.06, 0.92),
-              ),
-            ],
-            'mineTrack',
-          );
-        }
-        markGroundAnchor(scene, 0, 0.5);
-      }
-      if (type === BuildingTypeId.archeryRange) {
-        // The range bakes its shooting lane into the building: the straw
-        // butt, two targets on their stands, the barrels and the arrow
-        // stock out front of the long shed. On a slope all of it has to
-        // follow the ground the tower and shed are stood above. Two boxes,
-        // validated component by component (28 pieces, 1162 triangles):
-        // the butt, which runs back under the shed's eaves, and everything
-        // standing clear in front of the shed's wall face (z 0.05) and west
-        // of the tower's step. One box round both took the shed's two
-        // arched windows with them — they sit in that wall face, and a
-        // draped window slides up and down its own wall.
-        const range = scene.getObjectByName('building_archeryrange_green');
-        if (range instanceof THREE.Mesh) {
-          liftGroundPieces(
-            range,
-            [
-              new THREE.Box3(
-                new THREE.Vector3(-0.85, -0.01, -0.12),
-                new THREE.Vector3(-0.59, 0.45, 0.72),
-              ),
-              new THREE.Box3(
-                new THREE.Vector3(-0.85, -0.01, 0.055),
-                new THREE.Vector3(0.165, 0.45, 0.72),
-              ),
-            ],
-            'rangeYard',
-          );
-        }
-        // The tower door, over its step.
-        markGroundAnchor(scene, 0.37, 0.28);
-      }
-      if (type === BuildingTypeId.well) {
-        // The pack bakes a static windlass into the well's single mesh: an
-        // axle along x resting on the side frames, a crank handle hanging
-        // off its +x end, and a rope + hook over the shaft. Cut exactly
-        // those parts (boxes validated triangle-by-triangle against the
-        // source obj — everything else on those planes is roof, gable, or
-        // lattice and must survive) and rebuild the assembly as our own
-        // 'wellCrank' group, which buildingSync spins while the well is
-        // staffed. The free packs ship no .blend sources, so the scalpel
-        // is code.
-        const CUT: [number, number, number, number, number, number][] = [
-          [-0.155, 0.28, -0.05, 0.155, 0.4, 0.05], // axle mid-span + rope hook
-          [-0.33, 0.29, -0.05, -0.29, 0.38, 0.05], // axle west end cap
-          [0.29, 0.29, -0.05, 0.33, 0.38, 0.05], // axle east end cap
-          [0.25, 0.2, -0.03, 0.35, 0.335, 0.03], // crank handle
-          [-0.02, 0.1, -0.02, 0.02, 0.32, 0.02], // rope down the shaft
-        ];
-        scene.traverse(o => {
-          if (o instanceof THREE.Mesh) {
-            for (const [x0, y0, z0, x1, y1, z1] of CUT) {
-              o.geometry = stripTrianglesInBox(
-                o.geometry as THREE.BufferGeometry,
-                new THREE.Box3(
-                  new THREE.Vector3(x0, y0, z0),
-                  new THREE.Vector3(x1, y1, z1),
-                ),
-              );
-            }
-          }
-        });
-        const wood = new THREE.MeshLambertMaterial({color: 0x7a5a38});
-        const part = (geo: THREE.BufferGeometry): THREE.Mesh => {
-          const m = new THREE.Mesh(geo, wood);
-          m.castShadow = true;
-          return m;
-        };
-        const crank = new THREE.Group();
-        crank.name = 'wellCrank';
-        // Axle along x between the side frames, where the baked one sat.
-        const axle = part(new THREE.CylinderGeometry(0.028, 0.028, 0.63, 8));
-        axle.rotation.z = Math.PI / 2;
-        crank.add(axle);
-        // Crank arm drops from the +x axle end; grip points further +x so
-        // the serf standing east of the well can reach it. Short arm on
-        // purpose: the grip's orbit has to stay inside the reeling hands'
-        // workspace or the "cranking" reads as miming.
-        const arm = part(new THREE.BoxGeometry(0.05, 0.12, 0.036));
-        arm.position.set(0.3, -0.05, 0);
-        crank.add(arm);
-        const grip = part(new THREE.CylinderGeometry(0.022, 0.022, 0.12, 6));
-        grip.name = 'wellGrip'; // sceneSync IK-glues the drawing serf's hand here
-        grip.rotation.z = Math.PI / 2;
-        grip.position.set(0.36, -0.09, 0);
-        crank.add(grip);
-        // Model units (pre-normalize): the baked axle centered at y≈0.336.
-        crank.position.set(0, 0.336, 0);
-        scene.add(crank);
-      }
-      if (type === BuildingTypeId.mill) {
-        // No surgery needed here: the pack ships the sails as their own
-        // node, hub-centered with the blades in its local x/y plane — made
-        // to be spun. Name it so buildingSync can find it and turn it
-        // while the mill grinds.
-        const fan = scene.getObjectByName('building_windmill_top_fan_green');
-        if (fan) fan.name = 'millFan';
-      }
-      if (type === BuildingTypeId.weaponsmith) {
-        // The forge's flue mouth, as the named empty buildingSync stands
-        // chimney smoke on while a batch is on the fire — the bakehouse
-        // authors the same mark into its own model (procBuildings.ts).
-        // Measured off the source mesh: the chimney is the model's tallest
-        // feature, a shaft over x [0.07..0.35], z [-0.28..0.00], topping
-        // out at y 0.98 — model units, pre-normalize, like the well's
-        // crank above.
-        const flue = new THREE.Group();
-        flue.name = 'smokeFlue';
-        flue.position.set(0.21, 0.99, -0.14);
-        scene.add(flue);
-      }
-      const tint = TINTS[type];
-      if (tint !== undefined) {
-        scene.traverse(o => {
-          if (o instanceof THREE.Mesh) {
-            const m = (o.material as THREE.MeshStandardMaterial).clone();
-            m.color.lerp(new THREE.Color(tint), 0.45);
-            o.material = m;
-          }
-        });
-      }
-      // Lit windows for the buildings that train (see procTraining). The
-      // panes are harvested from the model's own openings before normalize
-      // — that is the space their triangles are in — and hung on it AFTER,
-      // so the hair of standoff each one carries cannot widen the bbox the
-      // whole template is fitted by. A building drawn 0.5% smaller because
-      // somebody lit its windows is exactly the kind of drift this pipeline
-      // must not have.
-      const glows = TRAINS[type]
-        ? makeWindowGlows(scene, EXTRA_VOIDS[type])
-        : null;
-      const group = normalize(scene);
-      if (glows) scene.add(glows);
-      dress(type, group);
-      splitTeamColorGroups(group);
-      buildings.set(type, group);
-    }
-
-    // The buildings we model ourselves. Same normalize, same dressing, same
-    // team-color split — they are UV-mapped into the pack's atlas like a
-    // loaded model, so nothing downstream needs a special case.
-    const pieces = new Map<string, THREE.Mesh>();
-    for (const [name, spec] of menuOnly ? [] : Object.entries(PACK_PIECES)) {
-      const src = loaded.get(spec.file);
-      const piece = src ? cutPackPiece(src, spec) : null;
-      if (piece) pieces.set(name, piece);
-    }
-    const piece: PieceFactory = (name, height) => {
-      const src = pieces.get(name);
-      if (!src) return null;
-      const c = src.clone();
-      const [, h] = src.userData.size as [number, number, number];
-      c.scale.setScalar(height / Math.max(h, 1e-6));
-      return c;
-    };
-    // The pack's own material — one texture, one set of parameters, shared
-    // by every model in it. A built building draws from the same one, so
-    // there is no second material in the scene pretending to match it.
+    // The pack's own material, kept for the monument, which is still cut
+    // from the pack's atlas (procBuildings.ts).
     let packMaterial: THREE.Material | null = null;
-    loaded.get('building_home_A_green.gltf')?.traverse(o => {
+    loaded.get(ATLAS_FILE)?.traverse(o => {
       if (!packMaterial && o instanceof THREE.Mesh)
         packMaterial = o.material as THREE.Material;
     });
+
+    // Every building is modelled in procJapan.ts. They carry their team
+    // colour as a second material group already, so need no split.
+    const buildings = new Map(assets?.buildings);
     for (const type of types) {
-      const build = BUILT_BUILDINGS[type];
-      if (build === undefined) continue;
-      const group = normalize(build(piece, packMaterial));
+      if (buildings.has(type)) continue;
+      const model = makeJapaneseBuilding(type);
+      if (!model) continue;
+      const group = normalize(model);
       dress(type, group);
-      // Its roof is UV-mapped into the same atlas cell a pack roof uses, so
-      // the ordinary team-color split finds it without a special case.
-      splitTeamColorGroups(group);
       buildings.set(type, group);
     }
 
@@ -1512,14 +800,11 @@ async function loadAssetBatch(menuOnly: boolean): Promise<boolean> {
     if (scythe) cutScytheNib(scythe);
     assets = {
       buildings,
-      trees,
+      woods,
       rocks,
       lily,
-      reed,
-      bushes,
-      deadTrees,
       natureMaterial,
-      forestMaterial,
+      stoneMaterial,
       props,
       packMaterial,
     };
@@ -1566,14 +851,20 @@ function splitTeamColorGroups(root: THREE.Object3D): void {
   });
 }
 
-/** Per-owner flat material for the team-color slot. */
-const teamMaterials = new Map<number, THREE.MeshLambertMaterial>();
+/** Per-owner material for the team-color slot, flat or painted. */
+const teamMaterials = new Map<string, THREE.MeshLambertMaterial>();
 
-function teamMaterial(color: number): THREE.MeshLambertMaterial {
-  let m = teamMaterials.get(color);
+function teamMaterial(
+  color: number,
+  painted: boolean,
+): THREE.MeshLambertMaterial {
+  const key = `${color}:${painted}`;
+  let m = teamMaterials.get(key);
   if (!m) {
-    m = new THREE.MeshLambertMaterial({color});
-    teamMaterials.set(color, m);
+    m = painted
+      ? new PaintedMaterial({color, side: THREE.DoubleSide})
+      : new THREE.MeshLambertMaterial({color});
+    teamMaterials.set(key, m);
   }
   return m;
 }
@@ -1619,6 +910,25 @@ export function setSeatFigures(
   assets?.buildings.delete(BuildingTypeId.monument);
 }
 
+/**
+ * Lay the village's paint over the monument: weathered, split stone, which
+ * on the gilded figure reads as patina. After the team split, which reads
+ * the pack's own uvs.
+ */
+function paintMonument(root: THREE.Object3D): void {
+  root.traverse(o => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const geo = (o.geometry as THREE.BufferGeometry).clone();
+    geo.deleteAttribute('aSurfaceUv');
+    applySurface(geo, Surface.plaster);
+    o.geometry = geo;
+    mapMaterials(o, source => {
+      const from = source as THREE.MeshStandardMaterial;
+      return new PaintedMaterial({color: from.color, map: from.map});
+    });
+  });
+}
+
 /** Templates already built, one per distinct figure in the deal. */
 const monumentTemplates = new Map<MonumentFigure, THREE.Group>();
 
@@ -1636,6 +946,7 @@ function lazyTemplate(
   // decor entry — the figure IS its dressing — so there is nothing here for
   // it to do and no reason to lift it out of the loader for one caller.
   splitTeamColorGroups(group);
+  paintMonument(group);
   // Cached per figure, not per type: two seats with different playbooks
   // raise different monuments, and the old single-slot cache would have
   // handed whichever was built first to both.
@@ -1659,10 +970,11 @@ export function makeGlbBuilding(
   // slate, which is exactly what "no faction" should look like.
   const faction = factionTint(owner);
   if (faction !== undefined) {
-    const team = teamMaterial(faction);
     group.traverse(o => {
       if (o instanceof THREE.Mesh && Array.isArray(o.material)) {
-        o.material = [o.material[0]!, team];
+        // A painted building's colored cloth stays painted.
+        const painted = o.material[1] instanceof PaintedMaterial;
+        o.material = [o.material[0]!, teamMaterial(faction, painted)];
       }
     });
   }
@@ -1673,22 +985,23 @@ export function makeGlbBuilding(
   return group;
 }
 
-/** Palette-textured tree-species geometries for the scatter system, or null. */
+/** Tree-species geometries for the scatter system, or null. */
 export function glbTrees(): {
   geometries: THREE.BufferGeometry[];
+  farGeometries?: THREE.BufferGeometry[];
   material: THREE.Material;
 } | null {
   if (!assets) return null;
-  return {geometries: assets.trees, material: assets.natureMaterial};
+  return assets.woods;
 }
 
-/** Palette-textured rock variants for the scatter system, or null. */
+/** Rock variants for the scatter system, or null. */
 export function glbRocks(): {
   geometries: THREE.BufferGeometry[];
   material: THREE.Material;
 } | null {
   if (!assets) return null;
-  return {geometries: assets.rocks, material: assets.natureMaterial};
+  return {geometries: assets.rocks, material: assets.stoneMaterial};
 }
 
 /**
@@ -1702,19 +1015,20 @@ export function glbDoodads(): {
   lily: THREE.BufferGeometry;
   reed: THREE.BufferGeometry;
   material: THREE.Material;
+  /** The reeds are drawn with the woods, not the lilies. */
+  reedMaterial?: THREE.Material;
 } | null {
   if (!assets) return null;
   return {
     lily: assets.lily,
-    reed: assets.reed,
+    reed: assets.woods.reed,
     material: assets.natureMaterial,
+    reedMaterial: assets.woods.material,
   };
 }
 
-/**
- * Forest-pack scenery for the scatter system: leafy shrubs and bare dead
- * trunks, on the pack's own palette material. Null before load.
- */
+/** Leafy shrubs and bare dead trunks for the scatter system, on the
+ * woods' material. Null before load. */
 export function glbForest(): {
   bushes: THREE.BufferGeometry[];
   deadTrees: THREE.BufferGeometry[];
@@ -1722,9 +1036,9 @@ export function glbForest(): {
 } | null {
   if (!assets) return null;
   return {
-    bushes: assets.bushes,
-    deadTrees: assets.deadTrees,
-    material: assets.forestMaterial,
+    bushes: assets.woods.bushes,
+    deadTrees: assets.woods.deadTrees,
+    material: assets.woods.material,
   };
 }
 

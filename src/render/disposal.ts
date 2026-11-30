@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {glbDoodads, glbForest, glbRocks, glbTrees} from './assets';
+import {standInMaterial} from './scatterMesh';
 
 /**
  * Free the GPU resources of a scatter-style subtree without touching the
@@ -43,6 +44,14 @@ export function disposeOwnedSubtree(root: THREE.Object3D): void {
     for (const g of forest.deadTrees) shared.add(g);
     shared.add(forest.material);
   }
+
+  // The shapes some of them cast their shadows from go with them, and
+  // the stand-ins' one material with those.
+  for (const thing of shared) {
+    const standIn = (thing as Partial<THREE.BufferGeometry>).userData?.shadow;
+    if (standIn) shared.add(standIn as THREE.BufferGeometry);
+  }
+  shared.add(standInMaterial);
 
   // What has already been freed. A subtree is a group of meshes now
   // rather than the one mesh it used to be — the ground is chunked, and so

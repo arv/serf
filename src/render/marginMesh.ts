@@ -4,15 +4,13 @@ import {hash2} from '../shared/math';
 import {playMax, playMin, type MapView} from '../sim/map';
 import * as Terrain from '../sim/terrainEnum.ts';
 import * as TileResource from '../sim/tileResourceEnum.ts';
-import {makeGroundTexture} from './groundTexture';
+import {groundMaterial} from './groundTexture';
 import type {HeightField} from './heightField';
+import {meadowAt, meadowColor, soilAt} from './meadow';
 import {vnoise} from './noise';
 import {
   bankMoss,
   fog,
-  grassGold,
-  grassLush,
-  grassOlive,
   peakSnow,
   riverbed,
   rock,
@@ -56,6 +54,7 @@ export class MarginMesh {
 
     const pos = geometry.attributes.position!;
     const colors = new Float32Array(pos.count * 3);
+    const ground = new Float32Array(pos.count * 2);
     /** Vertices parked under the play mesh: no quad of their own is drawn. */
     const buried = new Uint8Array(pos.count);
     const c = SCRATCH;
@@ -96,12 +95,18 @@ export class MarginMesh {
           c.lerp(COL.fog, ease01((d - marginW * 0.7) / (marginW * 0.3)));
       }
       pos.setY(v, y);
+      // How bare, and how much of that a natural patch of earth.
+      const wet = y < -0.6;
+      const wooded = d > 0 && y < 1;
+      ground[v * 2] = wet ? 1 : y > 0.9 ? Math.min((y - 0.9) / 0.55, 1) : 0;
+      ground[v * 2 + 1] = wet || !wooded ? 0 : soilAt(x, z);
       const s = 0.92 + hash2(v, 977) * 0.16;
       colors[v * 3] = c.r * s;
       colors[v * 3 + 1] = c.g * s;
       colors[v * 3 + 2] = c.b * s;
     }
     geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geometry.setAttribute('aGround', new THREE.BufferAttribute(ground, 2));
     // The plane's own quads, less the ones whose four corners are all
     // buried. Same vertex numbering and the same winding PlaneGeometry
     // wrote — this drops triangles, it does not re-lay them.
@@ -124,17 +129,9 @@ export class MarginMesh {
     geometry.setIndex(index);
     geometry.computeVertexNormals();
 
-    this.mesh = new THREE.Mesh(
-      geometry,
-      // The same blade-speckle detail texture the fine mesh multiplies over
-      // its paint, at the same four-tiles-per-repeat density (the margin is
-      // a whole number of repeats wide, so the pattern stays in phase
-      // across the boundary).
-      new THREE.MeshLambertMaterial({
-        vertexColors: true,
-        map: makeGroundTexture(size),
-      }),
-    );
+    // The fine mesh's own paint, laid out by world position, so it runs
+    // across the boundary without a seam.
+    this.mesh = new THREE.Mesh(geometry, groundMaterial());
     this.mesh.receiveShadow = true;
   }
 
@@ -177,12 +174,8 @@ export class MarginMesh {
       this.#bedColor(out, y);
       return;
     }
-    const m =
-      vnoise(51, x, z, 9) * 0.5 +
-      vnoise(53, x, z, 3.4) * 0.34 +
-      vnoise(57, x, z, 1.2) * 0.16;
-    if (m < 0.52) out.copy(COL.lush).lerp(COL.olive, m / 0.52);
-    else out.copy(COL.olive).lerp(COL.gold, (m - 0.52) / 0.48);
+    const m = meadowAt(x, z);
+    meadowColor(m, out);
     if (terrain === Terrain.Rock) {
       const rockCol = m < 0.5 ? COL.rock : COL.rockDark;
       out.lerp(rockCol, 0.45);
@@ -221,9 +214,6 @@ export class MarginMesh {
 
 /** Palette colors used by the margin painter, built once. */
 const COL = {
-  lush: new THREE.Color(grassLush),
-  olive: new THREE.Color(grassOlive),
-  gold: new THREE.Color(grassGold),
   moss: new THREE.Color(bankMoss),
   bed: new THREE.Color(riverbed),
   water: new THREE.Color(water),

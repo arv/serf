@@ -195,7 +195,7 @@ export function UnitPage(props: {id: UnitTypeId}): JSX.Element {
             <Prose
               text={
                 `Hired at the castle for ${HIRE_SERF_COST} silver. The recruit walks in ` +
-                `after ${fmtSecs(HIRE_SERF_TICKS)}. Every serf needs a bed. The castle ` +
+                `after ${fmtSecs(HIRE_SERF_TICKS)}. Every peasant needs a bed. The castle ` +
                 `sleeps ${BUILDING_DEFS[BuildingTypeId.storehouse].housing}, houses add the rest.`
               }
               self={unitHref(props.id)}
@@ -218,9 +218,9 @@ export function UnitPage(props: {id: UnitTypeId}): JSX.Element {
       </Show>
       <Show when={props.id === UnitTypeId.worker}>
         <p class="lede">
-          A worker is a <DocLink href={unitHref(UnitTypeId.serf)}>serf</DocLink>{' '}
-          who took one of the posts above; dismiss the post and he is a serf
-          again.
+          A worker is a{' '}
+          <DocLink href={unitHref(UnitTypeId.serf)}>peasant</DocLink> who took
+          one of the posts above; dismiss the post and he is a peasant again.
         </p>
       </Show>
     </>

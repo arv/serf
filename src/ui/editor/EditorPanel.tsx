@@ -524,7 +524,7 @@ function PlayDialog(props: {actions: EditorActions}) {
         />
       </label>
       <div class="ed-row">
-        Bandits
+        Brigands
         <div class="ed-seg">
           <button
             classList={{active: bandits()}}

@@ -78,6 +78,7 @@ import {
   debugJobs,
   debugOpen,
   fogEnabled,
+  frameReading,
   invariantViolations,
   minimapOpen,
   setMinimapOpen,
@@ -1234,7 +1235,7 @@ export function Hud(props: {
           body={
             population().pop >= population().cap
               ? 'Every bed taken. Workers and soldiers occupy beds too.'
-              : `Serfs, workers and soldiers. The castle sleeps ${BUILDING_DEFS[BuildingType.storehouse].housing}, each house adds ${BUILDING_DEFS[BuildingType.house].housing}.`
+              : `Peasants, workers and soldiers. The castle sleeps ${BUILDING_DEFS[BuildingType.storehouse].housing}, each house adds ${BUILDING_DEFS[BuildingType.house].housing}.`
           }
         />
       ))}
@@ -1961,6 +1962,13 @@ export function Hud(props: {
           margin-right: 8px;
           min-height: var(--touch-btn);
         }
+        /* The frame meter. Quiet while the picture is smooth; the number
+           takes a color only when it has something to say. */
+        #ui .hud-fps { padding: 3px 10px; font-size: 11px; opacity: 0.85; }
+        .hud-fps .num:first-child { min-width: 2ch; font-weight: 700; }
+        .hud-fps .num { min-width: 3ch; }
+        #ui .hud-fps.slow { color: #f0cf86; }
+        #ui .hud-fps.crawl { color: #f0a08a; }
         .hud-debug {
           width: 380px; max-height: calc(0.6 * var(--screen-h));
           overflow: auto; padding: 8px 10px;
@@ -2885,6 +2893,17 @@ export function Hud(props: {
           {/* Right rail, under the chrome it must not cover: notices, then
             the diagnostics table dev builds open. */}
           <div class="hud-rail right">
+            <Show when={frameReading()}>
+              {r => (
+                <div
+                  class="hud-fps panel"
+                  classList={{slow: r().fps < 55, crawl: r().fps < 30}}
+                >
+                  <span class="num">{r().fps}</span> fps · slowest{' '}
+                  <span class="num">{r().worstMs}</span> ms
+                </div>
+              )}
+            </Show>
             <div class="hud-toasts">
               <For each={toasts()}>
                 {t => (
@@ -2965,7 +2984,7 @@ export function Hud(props: {
                       <th>route</th>
                       <th>pri</th>
                       <th>phase</th>
-                      <th>serf</th>
+                      <th>peasant</th>
                       <th>age</th>
                     </tr>
                   </thead>

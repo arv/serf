@@ -35,6 +35,7 @@ import {
 import type {FogQuery} from './fogOfWar';
 import type {HeightField} from './heightField';
 import {type ArmChain, findArm, ikReach} from './ik';
+import {showDetail} from './japanModels';
 import {makeCarryProp} from './models';
 import {goldOre} from './palette';
 import {
@@ -1415,6 +1416,7 @@ export class SceneSync {
         // as a release crossing that never happened.
         visual.shootT = undefined;
       } else if (visual.char) {
+        showDetail(visual.char.detail);
         const heldCarry = carrying > 0;
         let key: AnimKey;
         // The gait is a Gait, not an AnimKey — the numbers collide

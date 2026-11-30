@@ -168,7 +168,7 @@ function reachTip(
 const HAUL_STARVED_AFTER = 10 * TICKS_PER_SECOND;
 
 const HAUL_STARVED_TIP =
-  'Pickup booked, no serf free to come. A post stops when its shelf fills.';
+  'Pickup booked, no peasant free to come. A post stops when its shelf fills.';
 
 /**
  * Why a post with a worker on it and ground under it still makes nothing:
@@ -191,7 +191,7 @@ function shortTip(b: BuildingSnap, goods: readonly GoodId[]): string {
     // No article in front of the tool: the names are title-case and some
     // begin with a vowel, and "a Axe" is not a sentence anyone wants on a
     // card. The peg takes the name plainly instead.
-    return `Unstaffed: needs ${named} on its peg. Forge one at the Smith.`;
+    return `Unstaffed: needs ${named} on its peg. Forge one at the Swordsmith.`;
   }
   const ration = gatherRecipeOf(def)?.ration;
   if (ration) {
@@ -788,7 +788,7 @@ export function SelectionPanel(props: {
                               : levy()
                                 ? b().paused
                                   ? 'Mans the tower with a free archer, or villagers until one is. The men on the roof cannot be shot.'
-                                  : 'Empties the roof. Archers leave as soldiers, villagers as serfs.'
+                                  : 'Empties the roof. Archers leave as soldiers, villagers as peasants.'
                                 : b().paused
                                   ? 'Resumes production and deliveries.'
                                   : 'Stops production and its deliveries, frees the worker. Finished stock still ships; an ordered repair or study still gets materials.'
@@ -1010,7 +1010,7 @@ export function SelectionPanel(props: {
                   <TipWrap
                     tip={() => (
                       <TextTip
-                        title="Hire Serf"
+                        title="Hire Peasant"
                         body={
                           noRoom(b().hireQueue ?? 0)
                             ? `Every bed taken, recruits on the road included. A house adds ${BUILDING_DEFS[BuildingTypeId.house].housing}.`
@@ -1025,7 +1025,7 @@ export function SelectionPanel(props: {
                       disabled={!canHire(b(), stock(), population())}
                       onClick={() => props.onHire()}
                     >
-                      <Key label="Hire Serf" k={HIRE_KEY} />
+                      <Key label="Hire Peasant" k={HIRE_KEY} />
                       <span class="cost">
                         <GoodIcon good={GoodId.silver} size={12} />
                         {HIRE_SERF_COST}
@@ -1303,7 +1303,7 @@ export function SelectionPanel(props: {
                                 }
                                 body={
                                   item().started
-                                    ? 'Stops the drill. Ingredients return to this building, he leaves a serf, training time is lost.'
+                                    ? 'Stops the drill. Ingredients return to this building, he leaves a peasant, training time is lost.'
                                     : 'Waiting on ingredients and a recruit. Nothing spent until training starts.'
                                 }
                               />

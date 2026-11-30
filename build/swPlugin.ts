@@ -22,11 +22,12 @@ import type {Plugin, ResolvedConfig} from 'vite';
 const SW_SOURCE = 'src/app/sw.js';
 
 /** Built files that belong to the heavy, slow-moving asset cache: the
- * KayKit models and the audio samples. Both are best-effort by design —
- * the renderer falls back to procedural models, the mixer to procedural
- * synthesis — so neither belongs in the all-or-nothing shell install,
+ * KayKit models, the audio samples and the textures painted ahead of time.
+ * All are best-effort by design — the renderer falls back to procedural
+ * models and paints a missing texture itself, the mixer to procedural
+ * synthesis — so none belongs in the all-or-nothing shell install,
  * where one failed fetch would cost every visitor offline support. */
-const ASSET_PREFIXES = ['/models/', '/audio/'];
+const ASSET_PREFIXES = ['/models/', '/audio/', '/textures/'];
 const isAsset = (f: string): boolean =>
   ASSET_PREFIXES.some(p => f.startsWith(p));
 

@@ -55,9 +55,9 @@ export function BuildingsPage(): JSX.Element {
       <section>
         <h2>The World’s</h2>
         <p class="group-lede">
-          No tab offers these and no serf raises them: the keep the match begins
-          with, the camp the raids muster in, and the road the paving lays over
-          a worn trail.
+          No tab offers these and no peasant raises them: the keep the match
+          begins with, the camp the raids muster in, and the road the paving
+          lays over a worn trail.
         </p>
         <div class="tiles">
           <For each={worldBuildings()}>{id => <BuildingTile id={id} />}</For>

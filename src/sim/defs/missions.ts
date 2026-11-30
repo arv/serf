@@ -194,11 +194,11 @@ export const MISSION_DEFS: Record<MissionId, MissionDef> = {
 
   [MissionIdNs.breadAndWater]: {
     id: MissionIdNs.breadAndWater,
-    title: 'Bread and Water',
+    title: 'Rice and Water',
     briefing:
       'An army marches on its stomach, and yours does not exist yet. The ' +
       'crown sends you upriver to learn the other half of husbandry: ' +
-      'water and wheat, mill and oven. Learn to bake, reeve.',
+      'water and rice, mill and oven. Learn to bake, reeve.',
     tagline: 'Stand up the food chain and fill the larder.',
     seed: 202,
     players: [{kind: PlayerKind.human}],
@@ -228,7 +228,7 @@ export const MISSION_DEFS: Record<MissionId, MissionDef> = {
           type: BuildingTypeId.wheatFarm,
           count: 1,
         },
-        label: 'Raise a Wheat Farm',
+        label: 'Raise a Paddy Field',
       },
       {
         spec: {
@@ -244,7 +244,7 @@ export const MISSION_DEFS: Record<MissionId, MissionDef> = {
           type: BuildingTypeId.bakery,
           count: 1,
         },
-        label: 'Raise a Bakery',
+        label: 'Raise a Bento Kitchen',
       },
       {
         spec: {kind: ObjectiveKindNs.stock, good: GoodId.food, amount: 12},
@@ -255,11 +255,11 @@ export const MISSION_DEFS: Record<MissionId, MissionDef> = {
 
   [MissionIdNs.ledger]: {
     id: MissionIdNs.ledger,
-    title: "The Abbey's Ledger",
+    title: "The Pagoda's Ledger",
     briefing:
-      'Learning costs silver, and silver comes out of a hill. The abbot ' +
+      'Learning costs silver, and silver comes out of a hill. The monk ' +
       'will sell you his letters. The hill will sell you nothing, so start ' +
-      'digging. The crown expects spears it did not pay the smiths for.',
+      'digging. The crown expects yari it did not pay the smiths for.',
     tagline: 'Silver, scholarship, iron, and a working forge.',
     seed: 303,
     players: [{kind: PlayerKind.human}],
@@ -299,7 +299,7 @@ export const MISSION_DEFS: Record<MissionId, MissionDef> = {
           type: BuildingTypeId.abbey,
           count: 1,
         },
-        label: 'Raise an Abbey',
+        label: 'Raise a Pagoda',
       },
       {
         spec: {
@@ -328,11 +328,11 @@ export const MISSION_DEFS: Record<MissionId, MissionDef> = {
           type: BuildingTypeId.weaponsmith,
           count: 1,
         },
-        label: 'Raise a Smith',
+        label: 'Raise a Swordsmith',
       },
       {
         spec: {kind: ObjectiveKindNs.stock, good: GoodId.spear, amount: 4},
-        label: 'Forge 4 spears',
+        label: 'Forge 4 yari',
       },
     ],
   },
@@ -345,7 +345,7 @@ export const MISSION_DEFS: Record<MissionId, MissionDef> = {
       'pick with them. The huts still stand, woodcutter and quarry and ' +
       'field and oven, and a mine cut into the eastern hill. Not one of ' +
       'them will draw a soul until there is a tool on its peg. Raise a ' +
-      'Smith and put the valley back to work. You have one hammer of your ' +
+      'Swordsmith and put the valley back to work. You have one hammer of your ' +
       'own, so mind who you lend it to.',
     tagline: 'Bare racks. Forge the tools the valley works with.',
     // The ground is authored (mapAuthor/missions/hammerAndHaft.ts): a
@@ -400,7 +400,7 @@ export const MISSION_DEFS: Record<MissionId, MissionDef> = {
           type: BuildingTypeId.weaponsmith,
           count: 1,
         },
-        label: 'Raise a Smith',
+        label: 'Raise a Swordsmith',
       },
       {
         spec: {kind: ObjectiveKindNs.stock, good: GoodId.iron, amount: 12},
@@ -431,9 +431,9 @@ export const MISSION_DEFS: Record<MissionId, MissionDef> = {
     id: MissionIdNs.levy,
     title: 'The Levy',
     briefing:
-      'Word from the pass: bandits have made camp in the wilds, and they ' +
+      'Word from the pass: brigands have made camp in the wilds, and they ' +
       'know the road to your gate better than your levy knows its drill. ' +
-      'The crown expects them gone. Raise the barracks, feed your ' +
+      'The crown expects them gone. Raise the dojo, feed your ' +
       'soldiers, and answer for the valley.',
     tagline: 'Face the first raid, then take the camp.',
     // The raid's road is the map's whole argument now
@@ -485,13 +485,13 @@ export const MISSION_DEFS: Record<MissionId, MissionDef> = {
           type: BuildingTypeId.barracks,
           count: 1,
         },
-        label: 'Raise a Barracks',
+        label: 'Raise a Kendo Dojo',
       },
       {
         spec: {kind: ObjectiveKindNs.soldiers, count: 6},
         label: 'Field 6 soldiers at once',
       },
-      {spec: {kind: ObjectiveKindNs.razeCamp}, label: 'Raze the bandit camp'},
+      {spec: {kind: ObjectiveKindNs.razeCamp}, label: 'Raze the brigand camp'},
     ],
   },
 
@@ -500,7 +500,7 @@ export const MISSION_DEFS: Record<MissionId, MissionDef> = {
     title: 'Hold the Valley',
     briefing:
       'No more letters from the crown, and no more lessons. The valley is ' +
-      'yours to keep or lose. The bandits will come in waves until their ' +
+      'yours to keep or lose. The brigands will come in waves until their ' +
       'camp is ash, so see that your castle outlives it.',
     tagline: 'The full game, with no help and no headstart.',
     // The campaign's signature valley, and the only authored map that has
@@ -512,7 +512,7 @@ export const MISSION_DEFS: Record<MissionId, MissionDef> = {
     bandits: true,
     campSpot: {x: 106, y: 106},
     objectives: [
-      {spec: {kind: ObjectiveKindNs.razeCamp}, label: 'Raze the bandit camp'},
+      {spec: {kind: ObjectiveKindNs.razeCamp}, label: 'Raze the brigand camp'},
     ],
   },
 
@@ -522,7 +522,7 @@ export const MISSION_DEFS: Record<MissionId, MissionDef> = {
     briefing:
       'There is gold at the far end of this valley, and the crown has ' +
       'tired of being told about camps. Dig it, gild a monument with it, ' +
-      'and finish it — raise it where you please. The bandits will hear ' +
+      'and finish it — raise it where you please. The brigands will hear ' +
       'the first cartload land, and so will everyone else. Raze them or ' +
       'outwork them, reeve. The commission is the stone.',
     tagline: 'Win by finishing a Monument, not by razing a camp.',
@@ -636,7 +636,7 @@ export const MISSION_DEFS: Record<MissionId, MissionDef> = {
     briefing:
       'A rival reeve claims the far end of the valley. Two banners, one ' +
       'charter, and the crown does not care which of you it honors. The ' +
-      'bandits in the middle care even less. Last banner standing.',
+      'brigands in the middle care even less. Last banner standing.',
     tagline: 'Bonus: your first rival. Last banner standing.',
     // The one map that has to be FAIR, so it is the one authored as a half
     // and mirrored: every landform, stand and seam is laid against the

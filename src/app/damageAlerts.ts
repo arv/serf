@@ -125,7 +125,7 @@ export class DamageAlerts {
     pushToast(
       h.building
         ? 'Your village is under attack!'
-        : 'Your serfs are under attack!',
+        : 'Your peasants are under attack!',
       {
         x: h.x,
         y: h.y,

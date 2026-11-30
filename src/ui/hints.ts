@@ -41,7 +41,7 @@ export const MISSION_HINTS: Partial<Record<MissionId, HintStep[]>> = {
     },
     {
       text:
-        'There are no roads to draw. The paths your serfs walk wear into ' +
+        'There are no roads to draw. The paths your peasants walk wear into ' +
         'trails on their own, and trails are faster.',
     },
     {
@@ -66,8 +66,8 @@ export const MISSION_HINTS: Partial<Record<MissionId, HintStep[]>> = {
   [MissionId.breadAndWater]: [
     {
       text:
-        'Bread is a chain: well → wheat farm → mill → bakery. Water goes ' +
-        'in twice, at the farm and the bakery. Select any workshop to see ' +
+        'Rice is a chain: well → paddy field → mill → bento kitchen. Water goes ' +
+        'in twice, at the farm and the bento kitchen. Select any workshop to see ' +
         'its buffers.',
     },
     {
@@ -75,7 +75,7 @@ export const MISSION_HINTS: Partial<Record<MissionId, HintStep[]>> = {
       objective: 0,
     },
     {
-      text: 'A Wheat Farm next, on flat grass near the castle.',
+      text: 'A Paddy Field next, on flat grass near the castle.',
       objective: 1,
     },
     {
@@ -83,7 +83,7 @@ export const MISSION_HINTS: Partial<Record<MissionId, HintStep[]>> = {
       objective: 2,
     },
     {
-      text: 'The Bakery closes the chain. Flour and water in, bread out.',
+      text: 'The Bento Kitchen closes the chain. White Rice and water in, rice out.',
       objective: 3,
     },
     {
@@ -97,7 +97,7 @@ export const MISSION_HINTS: Partial<Record<MissionId, HintStep[]>> = {
   [MissionId.ledger]: [
     {
       text:
-        'Research happens at the Abbey, paid in goods your serfs carry ' +
+        'Research happens at the Pagoda, paid in goods your peasants carry ' +
         'there. The study starts when the last load arrives. One at a ' +
         'time. Raise it near the castle.',
       objective: 0,
@@ -111,19 +111,19 @@ export const MISSION_HINTS: Partial<Record<MissionId, HintStep[]>> = {
     {
       text:
         'Open the tech tree and study Ironworking. It opens every iron ' +
-        'recipe at the Smith.',
+        'recipe at the Swordsmith.',
       objective: 2,
     },
     {text: 'Iron next. Another mine, another seam.', objective: 3},
     {
       text:
-        'The Smith forges arms and tools from wood and iron. Left alone it ' +
+        'The Swordsmith forges arms and tools from wood and iron. Left alone it ' +
         'makes whatever tool the village lacks; click a recipe to queue an ' +
-        'order ahead of that. Spears are one iron, swords two.',
+        'order ahead of that. Yari are one iron, katana two.',
       objective: 4,
     },
     {
-      text: 'Four spears in the castle settles the ledger.',
+      text: 'Four yari in the castle settles the ledger.',
       objective: 5,
     },
   ],
@@ -132,7 +132,7 @@ export const MISSION_HINTS: Partial<Record<MissionId, HintStep[]>> = {
     {
       text:
         'Every hut here is empty because its tool is gone. No axe, no ' +
-        'post. The Smith makes tools and needs none itself. Raise it with ' +
+        'post. The Swordsmith makes tools and needs none itself. Raise it with ' +
         'the hammer you brought.',
       objective: 0,
     },
@@ -145,21 +145,21 @@ export const MISSION_HINTS: Partial<Record<MissionId, HintStep[]>> = {
     {
       text:
         'An axe puts the woodcutter back among the trees. Left to itself the ' +
-        'Smith forges whatever post stands open, in the order the village ' +
+        'Swordsmith forges whatever post stands open, in the order the village ' +
         'most feels it.',
       objective: 2,
     },
     {
       text:
-        'Two tools stand between you and bread: a scythe for the field, a ' +
-        'cauldron for the oven. The well and the mill staff nobody.',
+        'Two tools stand between you and rice: a sickle for the field, a ' +
+        'kettle for the oven. The well and the mill staff nobody.',
       objective: 3,
     },
     {
       text:
         'A hammer is lent, not spent: every site borrows one and returns ' +
         'it when the roof goes on, so one hammer means one site at a time. ' +
-        'With no site standing, the Smith will not forge more on its own. ' +
+        'With no site standing, the Swordsmith will not forge more on its own. ' +
         'Select it and queue the other two yourself.',
       objective: 4,
     },
@@ -168,14 +168,14 @@ export const MISSION_HINTS: Partial<Record<MissionId, HintStep[]>> = {
   [MissionId.levy]: [
     {
       text:
-        'The barracks turns bread, a weapon and a villager into a soldier. ' +
+        'The dojo turns rice, a weapon and a villager into a soldier. ' +
         'Raise it now. The raid warning will name what is coming.',
       objective: 0,
     },
     {
       text:
-        'Knights break spearmen, spearmen skewer archers, archers feather ' +
-        'knights. Train against what the warning names, and keep six standing.',
+        'Samurai break ashigaru, ashigaru skewer archers, archers feather ' +
+        'samurai. Train against what the warning names, and keep six standing.',
       objective: 1,
     },
     {
@@ -195,13 +195,13 @@ export const MISSION_HINTS: Partial<Record<MissionId, HintStep[]>> = {
     },
     {
       text:
-        'Deep Mining opens the Gold Mine. Study it at the abbey. Iron and ' +
+        'Deep Mining opens the Gold Mine. Study it at the pagoda. Iron and ' +
         'silver are the price, both in the near hills.',
       objective: 0,
     },
     {
       text:
-        'Cut the mine on the knap. Keep bread walking out there or the ' +
+        'Cut the mine on the knap. Keep rice walking out there or the ' +
         'pick stops, and bring a spare pickaxe. An unstaffed mine looks ' +
         'exactly like a working one.',
       objective: 1,
@@ -210,7 +210,7 @@ export const MISSION_HINTS: Partial<Record<MissionId, HintStep[]>> = {
       text:
         'Now the Monument. It can stand anywhere — the shelf by the seam ' +
         'saves the haul, the town keeps it behind your soldiers. The ' +
-        'bandits learn of it the moment the first cartload lands, and a ' +
+        'brigands learn of it the moment the first cartload lands, and a ' +
         'frame stands at a fifth of its finished hit points.',
       objective: 2,
     },

@@ -759,7 +759,7 @@ export class Controls {
         const queued = b.hireQueue ?? 0;
         pushToast(
           (stock()[GoodId.silver] ?? 0) < HIRE_SERF_COST
-            ? `Not enough silver to hire — a serf costs ${HIRE_SERF_COST}.`
+            ? `Not enough silver to hire — a peasant costs ${HIRE_SERF_COST}.`
             : population().pop + queued >= population().cap
               ? 'Every bed is taken — build a house before you hire again.'
               : 'The recruiting queue is full.',

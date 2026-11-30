@@ -269,7 +269,7 @@ export const BUILDING_DEFS: Record<BuildingTypeId, BuildingDef> = {
   },
   [B.banditCamp]: {
     id: B.banditCamp,
-    name: 'Bandit Camp',
+    name: 'Brigand Camp',
     w: 3,
     h: 3,
     cost: {},
@@ -367,7 +367,7 @@ export const BUILDING_DEFS: Record<BuildingTypeId, BuildingDef> = {
   },
   [B.wheatFarm]: {
     id: B.wheatFarm,
-    name: 'Wheat Farm',
+    name: 'Paddy Field',
     w: 3,
     h: 3,
     cost: {[GoodId.wood]: 8},
@@ -384,7 +384,7 @@ export const BUILDING_DEFS: Record<BuildingTypeId, BuildingDef> = {
   },
   [B.mill]: {
     id: B.mill,
-    name: 'Mill',
+    name: 'Rice Mill',
     w: 2,
     h: 2,
     cost: {[GoodId.wood]: 8, [GoodId.stone]: 4},
@@ -408,7 +408,7 @@ export const BUILDING_DEFS: Record<BuildingTypeId, BuildingDef> = {
   },
   [B.bakery]: {
     id: B.bakery,
-    name: 'Bakery',
+    name: 'Bento Kitchen',
     w: 2,
     h: 2,
     cost: {[GoodId.wood]: 10, [GoodId.stone]: 6},
@@ -480,7 +480,7 @@ export const BUILDING_DEFS: Record<BuildingTypeId, BuildingDef> = {
   },
   [B.brewery]: {
     id: B.brewery,
-    name: 'Brewery',
+    name: 'Sake Brewery',
     requiresTech: TechId.brewing,
     w: 2,
     h: 2,
@@ -605,7 +605,7 @@ export const BUILDING_DEFS: Record<BuildingTypeId, BuildingDef> = {
     // saves, every AI playbook, economyRules and the model table for the
     // sake of a display string. The building the player sees is the Smith.
     id: B.weaponsmith,
-    name: 'Smith',
+    name: 'Swordsmith',
     // No tech gate on the roof itself — the Smith is the village's only
     // source of tools, and nine of the ten posts need one (TOOL_OF), so
     // the building must be reachable from a standing start. What it can
@@ -719,7 +719,7 @@ export const BUILDING_DEFS: Record<BuildingTypeId, BuildingDef> = {
   },
   [B.abbey]: {
     id: B.abbey,
-    name: 'Abbey',
+    name: 'Pagoda',
     w: 2,
     h: 2,
     cost: {[GoodId.wood]: 10, [GoodId.stone]: 4},
@@ -729,7 +729,7 @@ export const BUILDING_DEFS: Record<BuildingTypeId, BuildingDef> = {
   },
   [B.barracks]: {
     id: B.barracks,
-    name: 'Barracks',
+    name: 'Kendo Dojo',
     w: 3,
     h: 3,
     cost: {[GoodId.wood]: 12, [GoodId.stone]: 8},
@@ -869,7 +869,7 @@ export const BUILDING_DEFS: Record<BuildingTypeId, BuildingDef> = {
   },
   [B.guardTower]: {
     id: B.guardTower,
-    name: 'Guard Tower',
+    name: 'Watchtower',
     // Stone where the barracks is timber, and dearer in it: a tower is the
     // one building whose whole substance is the wall itself.
     w: 2,

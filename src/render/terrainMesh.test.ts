@@ -11,7 +11,7 @@ import {Spoil, TerrainMesh, spoilOf, type SpoilKind} from './terrainMesh';
 // It multiplies over the vertex colours at draw time and never touches the
 // colour attribute this file reads, so a bare texture stands in for it.
 vi.mock('./groundTexture', () => ({
-  makeGroundTexture: (): THREE.Texture => new THREE.Texture(),
+  groundMaterial: (): THREE.Material => new THREE.MeshLambertMaterial(),
 }));
 
 /**

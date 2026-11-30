@@ -435,7 +435,7 @@ export const AI_STRATEGIES: Record<AiStrategyId, AiStrategy> = {
     id: AiStrategyIdNs.warlord,
     name: 'The Warlord',
     blurb:
-      'Forges nothing but swords and comes early, then gilds them in gold if the war runs long.',
+      'Forges nothing but katana and comes early, then gilds them in gold if the war runs long.',
     build: [
       {
         type: BuildingTypeId.woodcutter,
@@ -645,7 +645,7 @@ export const AI_STRATEGIES: Record<AiStrategyId, AiStrategy> = {
 
   [AiStrategyIdNs.abbot]: {
     id: AiStrategyIdNs.abbot,
-    name: 'The Abbot',
+    name: 'The Monk',
     blurb:
       'Builds wide, hires deep, mans two towers, and still marches at ten.',
     build: [
@@ -875,7 +875,7 @@ export const AI_STRATEGIES: Record<AiStrategyId, AiStrategy> = {
     id: AiStrategyIdNs.fletcher,
     name: 'The Fletcher',
     blurb:
-      'Skips the iron chain. Bows are wood, so the archers come cheap and early.',
+      'Skips the iron chain. Yumi are wood, so the archers come cheap and early.',
     build: [
       {
         type: BuildingTypeId.woodcutter,

@@ -88,7 +88,7 @@ const WAR: Row[] = [
   },
   {
     label: 'Arms its soldiers with',
-    note: 'What the forges make and the barracks trains. The spear is the cheapest weapon in the game, and it loses to the knight it will meet.',
+    note: 'What the forges make and the dojo trains. The yari is the cheapest weapon in the game, and it loses to the samurai it will meet.',
     value: s =>
       s.trainPreference.map(u => unitName(u)).join(', ') +
       (s.trainPreference.length === 1 &&
@@ -309,13 +309,13 @@ export function DifficultyPage(): JSX.Element {
           </li>
           <li>
             <strong>It does not flatten the four lords into one.</strong> Half
-            of what a playbook is is what it refuses to do. The Abbot never
+            of what a playbook is is what it refuses to do. The Monk never
             raids, and the Steward turns a losing march for home, so the hardest
             setting sharpens what a lord already does and is never allowed to
             grant it somebody else’s habits: at Hard every opponent keeps its
             own arms, its own refusals and its own cascade, and only the
             magnitudes move. Easy is under no such duty. It may talk a lord out
-            of raiding and hand it all spears, because a lord playing badly is
+            of raiding and hand it all yari, because a lord playing badly is
             what was asked for.
           </li>
         </ul>

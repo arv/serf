@@ -32,7 +32,7 @@ export function AdminPanel(props: {onAdmin: (action: AdminAction) => void}) {
       <h4>Admin</h4>
       <button
         {...tooltip(() => (
-          <TextTip title="Raids" body="Turn bandit waves on or off." />
+          <TextTip title="Raids" body="Turn brigand waves on or off." />
         ))}
         onClick={() => props.onAdmin(AdminAction.toggleRaids)}
       >
@@ -44,13 +44,13 @@ export function AdminPanel(props: {onAdmin: (action: AdminAction) => void}) {
       <button
         {...tooltip(() => (
           <TextTip
-            title="Clear bandits"
-            body="Kill every bandit on the map right now (the camp stays)."
+            title="Clear brigands"
+            body="Kill every brigand on the map right now (the camp stays)."
           />
         ))}
         onClick={() => props.onAdmin(AdminAction.clearBandits)}
       >
-        Clear bandits
+        Clear brigands
       </button>
       <button
         {...tooltip(() => (

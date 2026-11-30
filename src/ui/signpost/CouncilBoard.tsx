@@ -227,7 +227,7 @@ export function CouncilBoard(props: {
             />
             <label>Raids</label>
             <Seg
-              label="Bandit raids"
+              label="Brigand raids"
               options={ON_OFF}
               value={view()!.config.bandits}
               onPick={on => patch({bandits: on})}

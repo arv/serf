@@ -1,13 +1,10 @@
 import * as THREE from 'three';
 import {DEFAULT_MAP_SIZE, gridFor} from '../shared/grid';
 import {CameraRig, type ViewBounds, type ViewFrame} from './cameraRig';
+import {FramesInFlight} from './framesInFlight';
+import {setViewHeight} from './japanModels';
 import {background, fog, groundBounce, skyLight} from './palette';
 import {setOutlineViewportHeight} from './xrayOutline';
-
-/** How many frames a fence may hold the loop before it is written off as
- * one that will never signal. Four is longer than any real frame and short
- * enough that a driver misbehaving costs a stutter rather than a freeze. */
-const STALL_FRAMES = 4;
 
 /**
  * Where the sun stands, as the offset from the ground it lights.
@@ -89,10 +86,9 @@ export class GameRenderer {
   #webgl: THREE.WebGLRenderer;
   #sun: THREE.DirectionalLight;
   #lastTime = performance.now();
-  /** The GPU's receipt for the last frame drawn, or null when nothing is in
-   * flight. See gpuReady. */
-  #fence: WebGLSync | null = null;
-  #stalls = 0;
+  /** The GPU's receipts for the frames it has yet to finish, or null on a
+   * context that cannot give any. See gpuReady. */
+  #inFlight: FramesInFlight | null = null;
   #observer: ResizeObserver;
   #onWindowResize: () => void;
   /** The shadow map's edge in texels — what the snapping is quantised to. */
@@ -131,6 +127,10 @@ export class GameRenderer {
     this.#webgl.setPixelRatio(
       soft ? 1 : Math.min(window.devicePixelRatio, coarse ? 1.5 : 2),
     );
+    const gl = this.#webgl.getContext() as
+      | WebGLRenderingContext
+      | WebGL2RenderingContext;
+    if ('fenceSync' in gl) this.#inFlight = new FramesInFlight(gl);
     // Construction sites reveal their model with a clip plane.
     this.#webgl.localClippingEnabled = true;
     this.#webgl.shadowMap.enabled = true;
@@ -138,19 +138,20 @@ export class GameRenderer {
     // ACES filmic gives the saturated, contrasty "game" grade the flat
     // Lambert colors lack on their own.
     this.#webgl.toneMapping = THREE.ACESFilmicToneMapping;
-    this.#webgl.toneMappingExposure = 1.32;
+    this.#webgl.toneMappingExposure = 1.34;
 
     this.scene.background = new THREE.Color(background);
     this.rig = new CameraRig(canvas, interactive);
 
-    const hemi = new THREE.HemisphereLight(skyLight, groundBounce, 1.05);
+    const hemi = new THREE.HemisphereLight(skyLight, groundBounce, 1.25);
     this.scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight(0xfff1cf, 2.7);
+    const sun = new THREE.DirectionalLight(0xffe6bd, 2.95);
     sun.castShadow = true;
     this.#shadowMapSize = coarse ? 1024 : 2048;
     sun.shadow.mapSize.set(this.#shadowMapSize, this.#shadowMapSize);
     sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.025;
     this.scene.add(sun, sun.target);
     this.#sun = sun;
     this.setWorldExtent(DEFAULT_MAP_SIZE, gridFor(DEFAULT_MAP_SIZE));
@@ -348,10 +349,7 @@ export class GameRenderer {
   }
 
   dispose(): void {
-    if (this.#fence !== null) {
-      this.#gl()?.deleteSync(this.#fence);
-      this.#fence = null;
-    }
+    this.#inFlight?.dispose();
     this.#observer.disconnect();
     window.removeEventListener('resize', this.#onWindowResize);
     this.rig.dispose();
@@ -376,6 +374,8 @@ export class GameRenderer {
     const dt = Math.min((now - this.#lastTime) / 1000, 0.25);
     this.#lastTime = now;
     this.rig.tick(dt);
+    const lens = this.rig.camera;
+    setViewHeight((lens.top - lens.bottom) / lens.zoom);
     return dt;
   }
 
@@ -392,71 +392,21 @@ export class GameRenderer {
     // holds the whole world.
     if (camera === undefined) this.#fitShadowToView();
     this.#webgl.render(this.scene, camera ?? this.rig.camera);
-    this.#mark();
+    this.#inFlight?.drawn();
   }
 
   /**
-   * Has the GPU finished the last frame we gave it?
+   * Is the GPU near enough to caught up for another frame?
    *
    * Asked before a frame is built, and the answer is the difference between
-   * a game that responds and one that does not. Left to itself the loop
-   * hands the compositor a frame every refresh whether or not the last one
-   * has been drawn, and on macOS the pipeline behind it will happily accept
-   * six before it starts pushing back. Everything still arrives at a steady
-   * sixty — and everything the player sees is six frames old. Measured on
-   * this scene: 124ms from the frame beginning to the pixels appearing,
-   * with the renderer's own callback taking 0.06ms of it. Nothing was slow;
-   * it was queued.
-   *
-   * A fence is the receipt. Drop a marker in the command stream after the
-   * draw, and refuse to build another frame until the GPU has passed it: at
-   * most one frame in flight, the queue empty behind it, and the same sixty
-   * frames a second arriving 100ms sooner. (Measured after: 24ms at the
-   * ninetieth percentile, against 157ms before.)
-   *
-   * Skipping costs nothing — every update in the loop is time-based, so
-   * play continues at full speed and is simply drawn when the GPU is ready
-   * to draw it, which is the frame rate it was managing anyway.
-   *
-   * Two ways out, because a fence that never signals would stop the game
-   * dead: WebGL1 has none of this and answers true forever, and a fence
-   * that has held us for STALL_FRAMES is abandoned rather than believed.
+   * a game that responds and one that does not: see FramesInFlight, which
+   * keeps the loop from running ahead. Skipping costs nothing — every
+   * update in the loop is time-based, so play continues at full speed and is
+   * simply drawn when the GPU is ready to draw it. WebGL1 has no fences and
+   * answers true for ever.
    */
   gpuReady(): boolean {
-    if (this.#fence === null) return true;
-    const gl = this.#gl();
-    if (gl === null) return true;
-    if (gl.clientWaitSync(this.#fence, 0, 0) !== gl.TIMEOUT_EXPIRED) {
-      gl.deleteSync(this.#fence);
-      this.#fence = null;
-      this.#stalls = 0;
-      return true;
-    }
-    if (++this.#stalls < STALL_FRAMES) return false;
-    // Long enough. Whatever the driver is doing with that fence, the game
-    // is not waiting on it any further.
-    gl.deleteSync(this.#fence);
-    this.#fence = null;
-    this.#stalls = 0;
-    return true;
-  }
-
-  /** The context, when it is one that can hold a fence at all. */
-  #gl(): WebGL2RenderingContext | null {
-    const gl = this.#webgl.getContext() as
-      | WebGLRenderingContext
-      | WebGL2RenderingContext;
-    return 'fenceSync' in gl ? (gl as WebGL2RenderingContext) : null;
-  }
-
-  /** Leave the receipt, and push the commands out so the GPU can start on
-   * them rather than waiting for the queue to fill. */
-  #mark(): void {
-    const gl = this.#gl();
-    if (gl === null) return;
-    if (this.#fence !== null) gl.deleteSync(this.#fence);
-    this.#fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-    gl.flush();
+    return this.#inFlight?.ready() ?? true;
   }
 
   /**

@@ -850,8 +850,11 @@ import {REPLAY_VERSION} from './replayVersion';
 // used to refuse now takes the building, so a command an old log had
 // dropped is executed, and the tailings a worked-out gold seam left behind
 // are gone with the one rule that read them (replayVersion.ts at length).
+// Still 76 for the feudal Japan retheme: the names, descriptions and
+// mission text in sim/defs were reworded, and nothing else. No number, id
+// or table moved, and nothing in a tick reads any of those strings.
 const EXPECTED_VERSION = 76;
-const EXPECTED_HASH = '8644428cf4ef34ea8f9ea40945d75f2f';
+const EXPECTED_HASH = 'f97b63ff3b0f399566c2b13f48d3e576';
 
 /**
  * Everything a replay's playback depends on, as raw source:
