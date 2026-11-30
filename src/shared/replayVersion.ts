@@ -20,6 +20,17 @@
  * directly.
  */
 /**
+ * 85: a halted post holds no tool on its rack (releaseIdlePosts in
+ * systems/staffing.ts). One halted while still waiting for its hand kept
+ * the tool already delivered to it for as long as it stood halted; now
+ * the staffing sweep puts it on the shelf as it does a sleeping field's
+ * scythe, evacuation carries it to the castle, and starting the post again
+ * asks for one like any open post (postToolWanted). The halted post's tool
+ * is hauled and handed to other posts on new ticks, so a log that halted
+ * such a post stops playing.
+ *
+ * 84's note follows.
+ *
  * 84: carts cost more at the Smith — a sled three wood (was two), a
  * wheelbarrow two (was one). Every cart forged takes a wood more off the
  * shelf, so every village that orders one builds, hires and hauls on
@@ -1526,4 +1537,4 @@
  * runaway-search cap (sim/path.ts, #93) and `unbindWorker` resetting the
  * freed hand to idle (#94).
  */
-export const REPLAY_VERSION = 84;
+export const REPLAY_VERSION = 85;

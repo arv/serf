@@ -78,20 +78,30 @@ export function staffingSystem(world: World): void {
  *   rule rather than a well-shaped migration because the next def to drop
  *   its post should not need a second one.
  *
- * And a field in its winter wants no scythe on its rack either, however
- * one got there: a haul that set out before the snow and lands in it, a
- * recruit who reached the door to find the field gone fallow and stood
- * down with the scythe still on its peg, a save from the build that racked
- * it for the winter. It goes on the shelf the farmer's went on, by the
- * same rule and for the same reasons — a move, not a mint, so nothing is
- * ledgered.
+ * And a post that is not asking for its tool (postToolWanted) holds none
+ * on its rack either, however one got there. It goes on the shelf a
+ * dismissed man's goes on, by the same rule and for the same reasons — a
+ * move, not a mint, so nothing is ledgered. Two posts are not asking:
+ *
+ * - a field in its winter: a haul that set out before the snow and lands
+ *   in it, a recruit who reached the door to find the field gone fallow
+ *   and stood down with the scythe still on its peg, a save from the build
+ *   that racked it for the winter.
+ * - a halted post. Halting a manned one frees its tool as it frees the
+ *   man (unbindWorker), but one halted while it still waited for its hand
+ *   held the tool on its rack: the recruit walking over is turned away at
+ *   the door, a halted post calls nobody else, and nothing counts it as
+ *   asking — so the tool was out of the economy until the post was started
+ *   again or sold. Here and not in the pause order, because a tool already
+ *   in a hauler's hands when the halt lands is still set down on the rack.
+ *   Starting the post again asks for one like any open post.
  */
 function releaseIdlePosts(world: World): void {
   for (const b of world.buildings.values()) {
     if (b.dead || b.state !== BuildingState.built) continue;
     const def = buildingDef(b.type);
     const winter = !postInSeason(def, world.tick);
-    if (winter) shelveRackedTool(b);
+    if (winter || b.paused) shelveRackedTool(b);
     if (b.workerId === undefined || (def.workerKind !== undefined && !winter))
       continue;
     const worker = world.units.get(b.workerId);

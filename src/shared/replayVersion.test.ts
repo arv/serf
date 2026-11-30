@@ -884,8 +884,10 @@ import {REPLAY_VERSION} from './replayVersion';
 // warBehaviorIdEnum 8): a hard seat no longer steps its wounded out of the
 // line. Brain work again, which playback never runs. Still 84 for the
 // measurements written into defs/difficulty.ts beside it: words only.
-const EXPECTED_VERSION = 84;
-const EXPECTED_HASH = 'de6f8a1467674804b7f778ad3a317d65';
+// 85 for a halted post's rack: the tool waiting on an unmanned post goes to
+// the shelf and home when the post is halted (replayVersion.ts).
+const EXPECTED_VERSION = 85;
+const EXPECTED_HASH = 'a3a703cc4451c939a24a9c5af2d65523';
 
 /**
  * Everything a replay's playback depends on, as raw source:

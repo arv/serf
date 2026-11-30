@@ -5,7 +5,9 @@ import {checkInvariants} from './debug/invariants.ts';
 import * as BuildingTypeId from './defs/buildingTypeIdEnum.ts';
 import * as GoodId from './defs/goodIdEnum.ts';
 import * as UnitTypeId from './defs/unitTypeIdEnum.ts';
+import type {Building} from './entities.ts';
 import {
+  addBuiltHut,
   addSerf,
   addSite,
   addStorehouse,
@@ -14,10 +16,19 @@ import {
   staffBuilding,
 } from './testUtils.ts';
 import {tickWorld} from './tick.ts';
+import * as UnitTaskKind from './unitTaskKindEnum.ts';
 import {placeBuiltBuilding, placeSite, type World} from './world.ts';
 
 function run(world: World, ticks: number): void {
   for (let i = 0; i < ticks; i++) tickWorld(world, []);
+}
+
+function pause(b: Building, paused: boolean) {
+  return {
+    kind: CommandKind.setBuildingPaused,
+    buildingId: b.id,
+    paused,
+  } as const;
 }
 
 /**
@@ -162,6 +173,98 @@ describe('pausing a building', () => {
     while (site.state !== BuildingState.built && guard++ < 8000)
       tickWorld(world, []);
     expect(site.state).toBe(BuildingState.built);
+  });
+
+  /**
+   * A halted post's tool goes home, staffed or not. Halting a staffed post
+   * always freed it — the resident leaves it on the shelf (unbindWorker)
+   * and evacuation carries it to the castle. An unstaffed one that already
+   * had its tool on the rack kept it: the recruit walking over was turned
+   * away at the door, a halted post calls nobody else, and nothing moved
+   * a rack tool to the shelf. Neither the tool demand nor the Smith's
+   * census counts a halted post, so the axe was out of the economy until
+   * the post was started again or sold.
+   */
+  it('an unstaffed post halted with its tool on the rack sends the tool home for the next post', () => {
+    const world = bareWorld();
+    const castle = addStorehouse(world, 30, 30, {[GoodId.axe]: 0});
+    const hut = addBuiltHut(world, 44, 44, false);
+    hut.inputs[GoodId.axe] = 1; // delivered ahead of the hand who takes it up
+    const serf = addSerf(world, 33, 34);
+
+    // Halted with the recruit on his way to take the axe down.
+    let guard = 0;
+    while (serf.task.t !== UnitTaskKind.staff && guard++ < 100)
+      tickWorld(world, []);
+    expect(serf.task.t).toBe(UnitTaskKind.staff);
+    tickWorld(world, cmds(pause(hut, true)));
+    run(world, 1200);
+
+    expect(hut.workerId).toBeUndefined();
+    expect(hut.inputs[GoodId.axe] ?? 0).toBe(0);
+    expect(hut.stock[GoodId.axe] ?? 0).toBe(0);
+    expect(castle.stock[GoodId.axe]).toBe(1);
+    expect(checkInvariants(world).violations).toEqual([]);
+
+    // ...where it is free for the next woodcutter like any other axe.
+    const next = addBuiltHut(world, 36, 40, false);
+    guard = 0;
+    while (next.workerId === undefined && guard++ < 2000) tickWorld(world, []);
+    expect(next.workerId).toBe(serf.id);
+    expect(castle.stock[GoodId.axe]).toBe(0);
+    expect(hut.workerId).toBeUndefined();
+    expect(checkInvariants(world).violations).toEqual([]);
+  });
+
+  it('a tool already on the road when the post is halted goes home too', () => {
+    // Why the rule is a sweep and not only part of the order: the axe a
+    // hauler is carrying when the halt lands is still set down on the
+    // rack at the door.
+    const world = bareWorld();
+    const castle = addStorehouse(world, 30, 30, {[GoodId.axe]: 1});
+    const hut = addBuiltHut(world, 44, 44, false);
+    const serf = addSerf(world, 33, 34);
+
+    let guard = 0;
+    while (
+      !(
+        serf.carrying === GoodId.axe &&
+        world.jobs.get(serf.jobId!)?.to === hut.id
+      ) &&
+      guard++ < 1000
+    )
+      tickWorld(world, []);
+    expect(serf.carrying).toBe(GoodId.axe);
+    tickWorld(world, cmds(pause(hut, true)));
+    run(world, 1500);
+
+    expect(hut.workerId).toBeUndefined();
+    expect(hut.inputs[GoodId.axe] ?? 0).toBe(0);
+    expect(hut.stock[GoodId.axe] ?? 0).toBe(0);
+    expect(castle.stock[GoodId.axe]).toBe(1);
+    expect(checkInvariants(world).violations).toEqual([]);
+  });
+
+  it('started again, the post calls its tool back and is manned', () => {
+    const world = bareWorld();
+    const castle = addStorehouse(world, 30, 30, {[GoodId.axe]: 0});
+    const hut = addBuiltHut(world, 44, 44, false);
+    hut.inputs[GoodId.axe] = 1;
+    const serf = addSerf(world, 33, 34);
+    tickWorld(world, cmds(pause(hut, true)));
+    let guard = 0;
+    while ((castle.stock[GoodId.axe] ?? 0) === 0 && guard++ < 2000)
+      tickWorld(world, []);
+    expect(castle.stock[GoodId.axe]).toBe(1);
+
+    // The ordinary tool demand fetches it back, and the hand follows it.
+    tickWorld(world, cmds(pause(hut, false)));
+    guard = 0;
+    while (hut.workerId === undefined && guard++ < 2000) tickWorld(world, []);
+    expect(hut.workerId).toBe(serf.id);
+    expect(castle.stock[GoodId.axe]).toBe(0);
+    expect(hut.inputs[GoodId.axe] ?? 0).toBe(0); // in the woodcutter's hands
+    expect(checkInvariants(world).violations).toEqual([]);
   });
 
   it('a rival cannot pause your buildings', () => {
