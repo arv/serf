@@ -1531,7 +1531,11 @@ export async function runMatch(
     damageAlerts.update(now);
     water.update(now);
     mist.update(now);
-    butterflies.update(now);
+    // Gone with the first flakes, back once the ground has let go.
+    butterflies.update(
+      now,
+      Math.max(seasons.chart.snow, seasons.chart.falling),
+    );
     // Trees the woodcutters are hitting. 0 while paused, like the
     // arrows: an axe frozen mid-swing leaves its tree frozen mid-shiver.
     scatter.update(speed() === 0 ? 0 : dt);
