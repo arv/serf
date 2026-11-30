@@ -873,8 +873,9 @@ import {REPLAY_VERSION} from './replayVersion';
 // pace that keeps the year's total, and its farmer leaves for the winter.
 // 83 for the scythe wintering in the castle rather than on the farm's
 // rack, and the field asking for it back only with the thaw.
-const EXPECTED_VERSION = 83;
-const EXPECTED_HASH = 'f1d61dca4a3a4c32fe3d56841e861725';
+// 84 for dearer carts: a sled takes three wood at the Smith, a barrow two.
+const EXPECTED_VERSION = 84;
+const EXPECTED_HASH = '868b5cb7106731b61e5b09ff84e1e9ad';
 
 /**
  * Everything a replay's playback depends on, as raw source:
