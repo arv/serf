@@ -47,6 +47,7 @@ import {
   marginFor,
 } from '../../shared/grid.ts';
 import * as PlayerKind from '../../sim/playerKindEnum.ts';
+import {DIALOG_CSS} from '../dialogStyle';
 
 /**
  * The editor's whole DOM overlay: tool palette on the left, the session
@@ -70,6 +71,28 @@ const GROUP_TITLES: Record<string, string> = {
 
 function EditorUi(props: {actions: EditorActions}) {
   const groups = ['terrain', 'resource', 'height', 'start'] as const;
+  // The dialogs set their copy in Nunito, declared font-display: block —
+  // fetched only when the first one opened, its words would be invisible
+  // until the file landed.
+  onMount(() => void document.fonts.load('800 16px Nunito'));
+
+  const [question, ask] = createSignal<Question | null>(null);
+
+  /** Runs `then` once no unsaved changes stand in its way: at once when
+   * there are none, otherwise when the author agrees to lose them. */
+  const afterDiscard = (then: () => void): void => {
+    if (!dirtySinceSave()) {
+      then();
+      return;
+    }
+    ask({
+      title: 'Discard changes?',
+      body: 'Your unsaved changes to this map will be lost.',
+      no: 'Keep editing',
+      yes: 'Discard',
+      onYes: then,
+    });
+  };
 
   let filePick: HTMLInputElement | undefined;
   const importFile = (file: File): void => {
@@ -77,12 +100,17 @@ function EditorUi(props: {actions: EditorActions}) {
       .text()
       .then(text => {
         const state = parseEditorMap(text);
-        // A file is not a slot: the map opens unbound, so the first Save
-        // asks where it should live rather than overwriting whatever was
-        // open before.
-        props.actions.replaceState(state, null);
-        setDialog(null);
-        showNotice(`Opened "${state.name}". Save to keep it in the browser`);
+        // Asked only now, with a map read and ready to take this one's
+        // place: a picker closed empty, or a file that would not parse,
+        // throws nothing away.
+        afterDiscard(() => {
+          // A file is not a slot: the map opens unbound, so the first
+          // Save asks where it should live rather than overwriting
+          // whatever was open before.
+          props.actions.replaceState(state, null);
+          setDialog(null);
+          showNotice(`Opened "${state.name}". Save to keep it in the browser`);
+        });
       })
       .catch((err: unknown) => {
         showNotice(
@@ -90,9 +118,6 @@ function EditorUi(props: {actions: EditorActions}) {
         );
       });
   };
-
-  const confirmDiscard = (): boolean =>
-    !dirtySinceSave() || window.confirm('Discard unsaved changes to this map?');
 
   /** Does Save write without asking? (Bound, and still under that name.) */
   const savesStraightBack = (): boolean =>
@@ -210,9 +235,7 @@ function EditorUi(props: {actions: EditorActions}) {
       <div class="ed-files panel">
         <button
           title="Start a blank map. Unsaved changes are confirmed first"
-          onClick={() => {
-            if (confirmDiscard()) setDialog('new');
-          }}
+          onClick={() => setDialog('new')}
         >
           New…
         </button>
@@ -293,26 +316,35 @@ function EditorUi(props: {actions: EditorActions}) {
       </Show>
 
       <Show when={dialog() === 'new'}>
-        <NewMapDialog actions={props.actions} />
+        <NewMapDialog actions={props.actions} afterDiscard={afterDiscard} />
       </Show>
       <Show when={dialog() === 'open'}>
         <OpenDialog
           actions={props.actions}
-          confirmDiscard={confirmDiscard}
+          ask={ask}
+          afterDiscard={afterDiscard}
           pickFile={() => filePick?.click()}
         />
       </Show>
       <Show when={dialog() === 'saveAs'}>
-        <SaveAsDialog actions={props.actions} />
+        <SaveAsDialog actions={props.actions} ask={ask} />
       </Show>
       <Show when={dialog() === 'play'}>
         <PlayDialog actions={props.actions} />
+      </Show>
+      {/* Last, and in the top layer: a question stands over the dialog
+          that asked it. */}
+      <Show when={question()}>
+        {q => <Ask question={q()} onClose={() => ask(null)} />}
       </Show>
     </div>
   );
 }
 
-function NewMapDialog(props: {actions: EditorActions}) {
+function NewMapDialog(props: {
+  actions: EditorActions;
+  afterDiscard: (then: () => void) => void;
+}) {
   const [size, setSize] = createSignal(DEFAULT_MAP_SIZE);
   const [players, setPlayers] = createSignal(mapPlayers());
   return (
@@ -347,14 +379,18 @@ function NewMapDialog(props: {actions: EditorActions}) {
           </For>
         </div>
       </div>
-      <div class="ed-row ed-actions">
+      <div class="dlg-actions">
         <button onClick={() => setDialog(null)}>Cancel</button>
         <button
-          class="active"
-          onClick={() => {
-            setDialog(null);
-            props.actions.newMap(size(), players());
-          }}
+          class="primary"
+          // Asked here rather than on New…: this is the press that throws
+          // the changes away, and Cancel beside it still keeps them.
+          onClick={() =>
+            props.afterDiscard(() => {
+              setDialog(null);
+              props.actions.newMap(size(), players());
+            })
+          }
         >
           Create
         </button>
@@ -365,7 +401,8 @@ function NewMapDialog(props: {actions: EditorActions}) {
 
 function OpenDialog(props: {
   actions: EditorActions;
-  confirmDiscard: () => boolean;
+  ask: (q: Question) => void;
+  afterDiscard: (then: () => void) => void;
   pickFile: () => void;
 }) {
   const [names, setNames] = createSignal(listMaps());
@@ -386,33 +423,44 @@ function OpenDialog(props: {
               {name}
             </span>
             <button
-              onClick={() => {
-                if (!props.confirmDiscard()) return;
-                const loaded = loadMap(name);
-                if (!loaded) {
-                  showNotice(`could not open "${name}"`);
-                  return;
-                }
-                setDialog(null);
-                props.actions.replaceState(loaded, name);
-                showNotice(`Opened "${name}"`);
-              }}
+              onClick={() =>
+                props.afterDiscard(() => {
+                  const loaded = loadMap(name);
+                  if (!loaded) {
+                    showNotice(`could not open "${name}"`);
+                    return;
+                  }
+                  setDialog(null);
+                  props.actions.replaceState(loaded, name);
+                  showNotice(`Opened "${name}"`);
+                })
+              }
             >
               Open
             </button>
             <button
               onClick={() => {
-                if (!window.confirm(`Delete "${name}"?`)) return;
-                deleteMap(name);
-                // The map on screen just lost its slot: unbind it so Save
-                // asks for a name instead of silently re-creating what was
-                // deleted.
-                if (savedName() === name) {
-                  setSavedName(null);
-                  saveBoundName(null);
-                  setDirtySinceSave(true);
-                }
-                setNames(listMaps());
+                const open = savedName() === name;
+                props.ask({
+                  title: 'Delete this map?',
+                  body:
+                    `“${name}” will be deleted from this browser. This can’t be undone.` +
+                    (open ? ' The map stays open here, unsaved.' : ''),
+                  no: 'Keep it',
+                  yes: 'Delete',
+                  onYes: () => {
+                    deleteMap(name);
+                    // The map on screen just lost its slot: unbind it so
+                    // Save asks for a name instead of silently re-creating
+                    // what was deleted.
+                    if (open) {
+                      setSavedName(null);
+                      saveBoundName(null);
+                      setDirtySinceSave(true);
+                    }
+                    setNames(listMaps());
+                  },
+                });
               }}
             >
               Delete
@@ -420,21 +468,18 @@ function OpenDialog(props: {
           </div>
         )}
       </For>
-      <div class="ed-row ed-actions">
+      <div class="dlg-actions">
         <button onClick={() => setDialog(null)}>Cancel</button>
-        <button
-          onClick={() => {
-            if (props.confirmDiscard()) props.pickFile();
-          }}
-        >
-          Open file…
-        </button>
+        <button onClick={() => props.pickFile()}>Open file…</button>
       </div>
     </Dialog>
   );
 }
 
-function SaveAsDialog(props: {actions: EditorActions}) {
+function SaveAsDialog(props: {
+  actions: EditorActions;
+  ask: (q: Question) => void;
+}) {
   const [name, setName] = createSignal(mapName().trim() || 'Untitled');
   // Read the slot list once, on open: it feeds a per-keystroke check.
   const existing = listMaps();
@@ -453,18 +498,24 @@ function SaveAsDialog(props: {actions: EditorActions}) {
       showNotice('A map needs a name');
       return;
     }
-    // Asked of storage, not of the list read when the dialog opened: a
-    // name free a minute ago can have been taken by another tab since.
-    if (
-      n !== savedName() &&
-      hasMap(n) &&
-      !window.confirm(`Replace the saved map “${n}”?`)
-    ) {
-      return;
-    }
     // Only close on a save that landed — a full quota leaves the dialog
     // standing (with the name still typed in it) to try again.
-    if (props.actions.saveToSlot(n)) setDialog(null);
+    const save = (): void => {
+      if (props.actions.saveToSlot(n)) setDialog(null);
+    };
+    // Asked of storage, not of the list read when the dialog opened: a
+    // name free a minute ago can have been taken by another tab since.
+    if (n !== savedName() && hasMap(n)) {
+      props.ask({
+        title: 'Replace that map?',
+        body: `A map called “${n}” is already saved in this browser. Saving this one replaces it.`,
+        no: 'Change name',
+        yes: 'Replace',
+        onYes: save,
+      });
+    } else {
+      save();
+    }
   };
   return (
     <Dialog title="Save map as">
@@ -478,7 +529,13 @@ function SaveAsDialog(props: {actions: EditorActions}) {
           maxLength={40}
           onInput={e => setName(e.currentTarget.value)}
           onKeyDown={e => {
-            if (e.key === 'Enter') commit();
+            if (e.key !== 'Enter') return;
+            // Claimed, or the browser goes on to press whatever holds
+            // focus once this handler is done — and the "Replace that
+            // map?" card commit() can open hands focus to its Replace
+            // button, so the one Enter would ask and answer at once.
+            e.preventDefault();
+            commit();
           }}
         />
       </label>
@@ -488,13 +545,11 @@ function SaveAsDialog(props: {actions: EditorActions}) {
         </div>
       </Show>
       <Show when={existing.length > 0}>
-        <div class="ed-dim ed-existing">
-          Already saved: {existing.join(', ')}
-        </div>
+        <div class="ed-dim">Already saved: {existing.join(', ')}</div>
       </Show>
-      <div class="ed-row ed-actions">
+      <div class="dlg-actions">
         <button onClick={() => setDialog(null)}>Cancel</button>
-        <button class="active" onClick={commit}>
+        <button class="primary" onClick={commit}>
           Save
         </button>
       </div>
@@ -512,7 +567,11 @@ function PlayDialog(props: {actions: EditorActions}) {
     <Dialog title="Playtest this map">
       <div class="ed-dim">
         You take seat 1
-        {seats > 1 ? `; seats 2–${String(seats)} play as AI rivals.` : '.'}
+        {seats > 2
+          ? `; seats 2–${String(seats)} play as AI rivals.`
+          : seats === 2
+            ? '; seat 2 plays as an AI rival.'
+            : '.'}
       </div>
       <label class="ed-row">
         Seed
@@ -540,10 +599,10 @@ function PlayDialog(props: {actions: EditorActions}) {
           </button>
         </div>
       </div>
-      <div class="ed-row ed-actions">
+      <div class="dlg-actions">
         <button onClick={() => setDialog(null)}>Cancel</button>
         <button
-          class="active"
+          class="primary"
           onClick={() => {
             const parsed = Number(seed());
             props.actions.play({
@@ -562,6 +621,75 @@ function PlayDialog(props: {actions: EditorActions}) {
   );
 }
 
+/**
+ * A yes-or-no on the editor's own card. The browser's confirm() was the
+ * last dialog here that matched nothing on screen.
+ */
+interface Question {
+  title: string;
+  body: string;
+  /** The way back, in stone; Esc answers it too. */
+  no: string;
+  /** The answer the card asks for, in gold. */
+  yes: string;
+  onYes: () => void;
+}
+
+/**
+ * A modal <dialog>, like the match's quit question (Hud.tsx): it stands in
+ * the top layer over whichever dialog asked it, and the page under it is
+ * out of reach until it is answered. Closed rather than unmounted on an
+ * answer, so focus goes back to the button that asked; the close event
+ * then clears the question.
+ */
+function Ask(props: {question: Question; onClose: () => void}) {
+  let el: HTMLDialogElement | undefined;
+  return (
+    <dialog
+      class="dlg"
+      aria-labelledby="ed-ask-title"
+      aria-describedby="ed-ask-body"
+      ref={d => {
+        el = d;
+        // Deferred a tick: refs run before Solid puts the element in the
+        // document, and showModal() on a detached dialog throws.
+        queueMicrotask(() => d.isConnected && d.showModal());
+      }}
+      onClose={() => props.onClose()}
+      // The keyboard is the card's while it stands. Stopped here, a key
+      // reaches neither the editor's shortcuts on window (an undo behind
+      // "Discard changes?") nor the Esc that closes the dialog underneath.
+      // Esc still cancels this card: that is the browser's own, after the
+      // event. Ctrl+S and Ctrl+O stay swallowed, as everywhere here.
+      on:keydown={e => {
+        e.stopPropagation();
+        const key = e.key.toLowerCase();
+        if ((e.ctrlKey || e.metaKey) && (key === 's' || key === 'o')) {
+          e.preventDefault();
+        }
+      }}
+    >
+      <h1 id="ed-ask-title">{props.question.title}</h1>
+      <p id="ed-ask-body">{props.question.body}</p>
+      <div class="dlg-actions">
+        <button onClick={() => el?.close()}>{props.question.no}</button>
+        <button
+          class="primary"
+          // showModal() focuses it, so Enter answers yes, as it did in the
+          // browser's confirm().
+          autofocus
+          onClick={() => {
+            el?.close();
+            props.question.onYes();
+          }}
+        >
+          {props.question.yes}
+        </button>
+      </div>
+    </dialog>
+  );
+}
+
 function Dialog(props: {title: string; children?: unknown}) {
   let card: HTMLDivElement | undefined;
   // Escape closes, and focus lands inside so keyboard users are IN the
@@ -577,21 +705,33 @@ function Dialog(props: {title: string; children?: unknown}) {
     window.addEventListener('keydown', onKey);
     onCleanup(() => window.removeEventListener('keydown', onKey));
   });
+  // The card sits inside its scrim, so a click whose target is the scrim
+  // is not enough to dismiss: a drag that starts in the card (selecting
+  // the typed name) and lets go over the dim clicks the scrim too. Only a
+  // press that both began and ended on the dim itself closes the dialog.
+  let pressedDim = false;
   return (
-    <>
-      <div class="ed-scrim" onClick={() => setDialog(null)} />
+    <div
+      class="dlg-scrim"
+      onPointerDown={e => {
+        pressedDim = e.target === e.currentTarget;
+      }}
+      onClick={e => {
+        if (pressedDim && e.target === e.currentTarget) setDialog(null);
+      }}
+    >
       <div
-        class="ed-dialog panel"
+        class="dlg ed-dialog"
         role="dialog"
         aria-modal="true"
         aria-label={props.title}
         tabindex="-1"
         ref={card}
       >
-        <h3>{props.title}</h3>
+        <h1>{props.title}</h1>
         {props.children as never}
       </div>
-    </>
+    </div>
   );
 }
 
@@ -687,30 +827,25 @@ const STYLE = `
     padding: 9px 16px; pointer-events: none; font-size: 13px; z-index: 36;
   }
 
-  .ed-scrim {
-    position: absolute; inset: 0; background: rgba(8, 9, 8, 0.55);
-    pointer-events: auto; z-index: 19;
+  ${DIALOG_CSS}
+  /* A form rather than a message: the title over left-aligned rows, the
+     rows' own controls in the editor's glass, the answer in the dialog's
+     chunky buttons. */
+  #ui .ed-dialog {
+    display: flex; flex-direction: column; gap: 14px;
+    text-align: left;
+    font-size: 14px;
   }
-  .ed-dialog {
-    position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%);
-    padding: 16px 18px; pointer-events: auto; z-index: 20;
-    display: flex; flex-direction: column; gap: 12px; min-width: 300px;
-  }
-  .ed-dialog h3 {
-    margin: 0; font-size: 15px; color: #e5c469;
-    font-family: Georgia, 'Times New Roman', serif;
-    font-variant: small-caps; letter-spacing: 0.08em;
-  }
-  .ed-row { display: flex; align-items: center; gap: 10px; justify-content: space-between; font-size: 13px; }
+  #ui .ed-dialog h1 { font-size: 30px; text-align: center; margin-bottom: 4px; }
+  #ui .ed-dialog .dlg-actions { margin-top: 10px; }
+  .ed-row { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
   .ed-row input[type=range] { accent-color: #e5c469; flex: 1; }
   .ed-seg { display: flex; gap: 4px; }
-  .ed-actions { justify-content: flex-end; }
-  .ed-dim { font-size: 12px; color: #b6b3a6; }
-  .ed-existing { max-width: 320px; }
+  .ed-dim { font-size: 13px; color: rgba(255, 233, 194, 0.6); }
   .ed-slot { justify-content: flex-start; }
   .ed-slot-name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
-  .ed-slot-name.current { color: #e5c469; }
-  .ed-save-name { width: 170px; }
+  .ed-slot-name.current { color: #f0b54a; }
+  .ed-save-name { width: 190px; }
   .ed-seed {
     font-family: inherit; font-size: 13px; color: #eceade;
     background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14);

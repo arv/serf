@@ -14,6 +14,7 @@ import {
   buildingDef,
   convertRecipeOf,
   gatherOrigin,
+  postInSeason,
   rationOf,
   type BuildingDef,
   type BuildingTypeId,
@@ -402,7 +403,7 @@ export function autoForgeIndex(
       // Tools on a shelf (minus those already promised to a hauler) can
       // still reach any open post, wherever they sit — a halted site's
       // shelf included, where its rack's tool waits for the matcher
-      // (emptyHaltedPosts in staffing.ts).
+      // (releaseIdlePosts in staffing.ts).
       const tool = TOOL_GOODS[i]!;
       const shelf = (stock[tool] ?? 0) - (reservedOut[tool] ?? 0);
       if (shelf > 0) free[i] = free[i]! + shelf; // adding a clamped zero changes nothing
@@ -424,12 +425,8 @@ export function autoForgeIndex(
       (RATION_OF[ob.type] === GoodId.food
         ? (ob.inputs[GoodId.food] ?? 0) + (ob.inbound[GoodId.food] ?? 0)
         : 0);
-    const tool = TOOL_OF[ob.type];
-    if (!tool || ob.paused) continue;
-    const worker =
-      ob.workerId !== undefined ? world.units.get(ob.workerId) : undefined;
-    if (worker && !worker.dead) continue; // post is filled
-    if ((ob.inputs[tool] ?? 0) + (ob.inbound[tool] ?? 0) > 0) continue; // already served
+    const tool = postToolWanted(world, ob);
+    if (tool === undefined) continue;
     const slot = TOOL_SLOT[tool]!;
     want[slot] = want[slot]! + 1;
     // ...and whether the post doing the asking is one that feeds anybody.
@@ -839,6 +836,36 @@ export function consumePostTool(world: World, b: Building): boolean {
 }
 
 /**
+ * The tool this post is standing open for, if it is: a built, tool-gated
+ * post that wants a hand now, with nobody on it, nothing on its rack and
+ * nothing on the road to it. The one spelling of "this post is asking for
+ * its tool" — logistics hauls one to it (walkDemands), the Smith's auto
+ * forges one for it (autoForgeIndex), the AI orders one (economyRules.ts
+ * keepTheToolsComing) and the castle's card counts it (snapPlayers) — so
+ * the four cannot disagree about which posts are asking.
+ *
+ * A halted post asks for nothing: halting is the order to free its hand,
+ * and with him its tool. Nor does a field in its winter (postInSeason):
+ * its farmer has gone back to the pool and his scythe to the castle
+ * (unbindWorker), and a field that asked for it under the snow would have
+ * it hauled straight back onto the rack it was just taken off — or, while
+ * it was still on the road home and on nobody's shelf, have the Smith
+ * forge it a second. It asks with the thaw, which is the spring's walk:
+ * the scythe out from the castle and a hand after it, both before the
+ * harvest opens.
+ */
+export function postToolWanted(world: World, b: Building): GoodId | undefined {
+  const tool = TOOL_OF[b.type];
+  if (tool === undefined || b.paused || b.state !== BuildingState.built)
+    return undefined;
+  if ((b.inputs[tool] ?? 0) + (b.inbound[tool] ?? 0) > 0) return undefined;
+  const worker =
+    b.workerId !== undefined ? world.units.get(b.workerId) : undefined;
+  if (worker && !worker.dead) return undefined;
+  return postInSeason(buildingDef(b.type), world.tick) ? tool : undefined;
+}
+
+/**
  * The inverse: the worker walks off the job and rejoins the serf pool, and
  * the building goes back to wanting one (staffing will recruit again). Both
  * sides are cleared together — the invariants check that workerId and homeId
@@ -858,7 +885,7 @@ export function consumePostTool(world: World, b: Building): boolean {
  * Whatever is in his hands stays there — logistics has a path for a free serf
  * still holding a good (rehomeCarriedGoods).
  */
-export function unbindWorker(world: World, worker: Unit, onRack = false): void {
+export function unbindWorker(world: World, worker: Unit): void {
   const home =
     worker.homeId !== undefined
       ? world.buildings.get(worker.homeId)
@@ -867,18 +894,25 @@ export function unbindWorker(world: World, worker: Unit, onRack = false): void {
     home.workerId = undefined;
     // Every unbind is a voluntary departure (dismiss, sell, a move order,
     // an obsolete post, a field gone fallow) — the man leaves the post's
-    // tool behind. On the shelf, as a rule, where evacuation hauls it home
-    // for whoever needs it next: a dismissal is usually the player freeing
-    // the tool as much as the man. `onRack` is the season's exception: the
-    // post calls a hand back at the thaw, so the scythe waits on its own
-    // peg for him instead of riding to the castle and back. Death never
-    // comes through here: a killed worker drops the tool where he falls
-    // instead (killUnit), a salvage pile the village must hold the ground
-    // to recover.
+    // tool behind, on the shelf, where evacuation hauls it home for
+    // whoever needs it next: a dismissal is usually the player freeing the
+    // tool as much as the man.
+    //
+    // The winter is no exception. The scythe used to stay on the farm's
+    // rack for the hand the post calls back at the thaw, which saved it a
+    // walk to the castle and back and cost the village the scythe twice
+    // over: everything on a rack burns with the roof (destroyBuilding),
+    // and a halted post calls nobody, so a farm stood down in the winter
+    // kept its scythe on a peg nobody would ever take it from. In the
+    // castle it is out of a raid's reach and free for any farm; the field
+    // asks for it back with the thaw (postToolWanted).
+    //
+    // Death never comes through here: a killed worker drops the tool where
+    // he falls instead (killUnit), a salvage pile the village must hold the
+    // ground to recover.
     const tool = TOOL_OF[home.type];
     if (tool && !home.dead && home.state === BuildingState.built) {
-      const to = onRack ? home.inputs : home.stock;
-      to[tool] = (to[tool] ?? 0) + 1;
+      home.stock[tool] = (home.stock[tool] ?? 0) + 1;
       world.ledger.produced[tool] = (world.ledger.produced[tool] ?? 0) + 1;
     }
   }
