@@ -871,8 +871,10 @@ import {REPLAY_VERSION} from './replayVersion';
 // can end on a different tile, a few ticks later (replayVersion.ts).
 // 82 for the field's year: the wheat farm cuts only in the harvest, at a
 // pace that keeps the year's total, and its farmer leaves for the winter.
-const EXPECTED_VERSION = 82;
-const EXPECTED_HASH = '8cbf55ddc7215f4ad026893b2ccc1666';
+// 83 for the scythe wintering in the castle rather than on the farm's
+// rack, and the field asking for it back only with the thaw.
+const EXPECTED_VERSION = 83;
+const EXPECTED_HASH = 'f1d61dca4a3a4c32fe3d56841e861725';
 
 /**
  * Everything a replay's playback depends on, as raw source:
