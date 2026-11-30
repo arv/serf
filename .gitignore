@@ -30,3 +30,8 @@ runs/
 
 # aiLab scratch: one-off seed searches and probes, never committed.
 tools/aiLab/scratch/
+
+# Synty pack exports (tools/ue_export_fbx.py, tools/fbx_to_glb.py): licensed
+# assets that must never be committed.
+/fbx/
+/glb/
