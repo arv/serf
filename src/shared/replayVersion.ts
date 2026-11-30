@@ -20,6 +20,129 @@
  * directly.
  */
 /**
+ * 87: a halted site gives back its borrowed hammer (releaseIdlePosts in
+ * systems/staffing.ts). The hammer was a loan the frame kept until it
+ * topped out, halted or not, so a halted frame held a place in the cap
+ * the seat's hammers put on how many frames rise at once. Now the sweep
+ * puts it on the site's shelf and back on its bill: it goes to the next
+ * frame or home, and starting the site again borrows one with the rest of
+ * what it owes. A halted site is also no longer where a hauler re-homing a
+ * load sets it down (deliveryTargetFor in systems/logistics.ts), as it
+ * already called for nothing. The AI never halts a site, so only a log
+ * that halted one stops playing.
+ *
+ * 86's note follows.
+ *
+ * 86: a halted site holds no tool on its rack either (releaseIdlePosts in
+ * systems/staffing.ts). A site pre-orders its post's tool while the walls
+ * rise, and one halted with that tool on its rack kept it for as long as
+ * it stood halted: a halted site raised no demand, sites never evacuated,
+ * and the supply search read only standing roofs. Now the sweep puts it on
+ * the site's shelf, which evacuation, the supply search (systems/
+ * logistics.ts) and the Smith's census (autoForgeIndex in systems/
+ * production.ts) read like any other, and starting the site again orders
+ * the tool back through its own demand. The borrowed hammer stays with the
+ * frame. Nothing but that tool ever lands on a site's shelf, so a log
+ * that never halted a site holding one plays on; one that did hauls the
+ * tool on new ticks and stops playing.
+ *
+ * 85's note follows.
+ *
+ * 85: a halted post holds no tool on its rack (releaseIdlePosts in
+ * systems/staffing.ts). One halted while still waiting for its hand kept
+ * the tool already delivered to it for as long as it stood halted; now
+ * the staffing sweep puts it on the shelf as it does a sleeping field's
+ * scythe, evacuation carries it to the castle, and starting the post again
+ * asks for one like any open post (postToolWanted). The halted post's tool
+ * is hauled and handed to other posts on new ticks, so a log that halted
+ * such a post stops playing.
+ *
+ * 84's note follows.
+ *
+ * 84: carts cost more at the Smith — a sled three wood (was two), a
+ * wheelbarrow two (was one). Every cart forged takes a wood more off the
+ * shelf, so every village that orders one builds, hires and hauls on
+ * different ticks after it, and old logs stop playing.
+ *
+ * 83's note follows.
+ *
+ * 83: the scythe spends the winter in the castle. A farmer sent off for
+ * the fallow leaves it on the farm's shelf like any dismissed man's tool
+ * (unbindWorker in systems/production.ts) rather than on its rack, and
+ * evacuation carries it home; a scythe that reaches a fallow field's rack
+ * any other way is shelved for the castle too (releaseIdlePosts in
+ * systems/staffing.ts). The field asks for it back only with the thaw
+ * (postToolWanted), and neither the Smith's auto nor the AI's tool order
+ * counts a sleeping field as a post wanting one. Every winter's hauls
+ * re-time, and a farm burned or halted in the winter no longer loses or
+ * keeps its scythe, so old logs stop playing.
+ *
+ * 82's note follows.
+ *
+ * 82: the wheat farm keeps the seasons (farmSeasonAt in defs/balance.ts).
+ * It cuts wheat only through the harvest, the first 60% of the year, and
+ * cuts it at a sheaf every six seconds rather than ten so the year's total
+ * is what it was; and while the field lies fallow under the snow its
+ * farmer goes back to the serf pool (systems/staffing.ts), his scythe left
+ * on the farm's rack. Every bread chain and every haul a free farmer takes
+ * runs on different ticks, so old logs stop playing.
+ *
+ * 81's note follows.
+ *
+ * 81: a hauler fetching water walks to the well's crank side. The well is
+ * the one source worked to give its goods up, and its windlass is wound
+ * from the east (BuildingDef.drawFrom), so a walk there now aims at that
+ * tile rather than whichever tile ringing the shaft the path met first,
+ * and settles for the rest of the ring only when it is shut or cut off
+ * (sim/arrival.ts findPathToSource). A man coming from the far side walks
+ * round the well; one already beside it on the wrong side steps round
+ * before he draws. Every water haul can end on a different tile, a few
+ * ticks later, so everything downstream of the bread chain re-times. A
+ * cart at the well goes the same way: the walk on from the castle with it
+ * is a walk to the source like any other.
+ *
+ * 80's note follows.
+ *
+ * 80: wheelbarrows. From the thaw's end to the first hard frost a serf
+ * with a barrow hauls two of one good along one walk (BARROW_LOAD, cartFor
+ * in defs/balance.ts), so three quarters of the year book fewer, bigger
+ * jobs, as winter already did with sleds; a cart at any door folds in the
+ * loads booked along its route, so a site's planks leave the castle
+ * together; the Smith has a barrow recipe
+ * after the sled's, and the AI orders barrows as it orders sleds
+ * (stockTheCarts). And a serf walking a cart home is no longer hired off
+ * the road (systems/staffing.ts), which had lost sleds into barracks.
+ * A man already at the castle door takes his cart there and then, not
+ * after a walk to the source and back; and one walking a cart home waits
+ * out his doorstep stand, and backs off when no way home is found. A cart
+ * at a well takes only the buckets it was booked and wound up for.
+ *
+ * 79's note follows.
+ *
+ * 79: winter on the ground. While the snow lies everyone walks at four
+ * fifths of his pace, roads buried with the rest (SNOW_SPEED), so every
+ * walk in the last quarter of the year lands on a different tick; and a serf hauls by
+ * sled, up to four of one good along one walk (SLED_LOAD), so the board
+ * holds fewer, bigger jobs.
+ *
+ * 78's note follows.
+ *
+ * 78: every unit carries half again his hit points (defs/units.ts) — serf
+ * and worker 25 to 38, knight 80 to 120, spearman 45 to 68, archer 32 to
+ * 48, bandit 40 to 60, bandit archer 30 to 45, marauder 70 to 105. Damage,
+ * cooldowns and every building's hit points stay where they were, so each
+ * fight between men takes half again as many blows, a tower and a wall
+ * fall to the same strokes as before, and every haul re-planned round a
+ * fight walks elsewhere. Old logs stop playing, which is the honest outcome.
+ *
+ * 77's note follows.
+ *
+ * 77: the lakes freeze. For the last quarter of every eight-minute year
+ * the pathfinder takes water as ground (sim/systems/ice.ts), so any haul,
+ * march or raid planned in winter may cross a lake it used to walk round.
+ *
+ * 76's note follows.
+ *
  * 76: the Monument stands where its owner likes.
  *
  * It had a placement rule no other building has — a gold seam within four
@@ -1442,4 +1565,4 @@
  * runaway-search cap (sim/path.ts, #93) and `unbindWorker` resetting the
  * freed hand to idle (#94).
  */
-export const REPLAY_VERSION = 76;
+export const REPLAY_VERSION = 87;

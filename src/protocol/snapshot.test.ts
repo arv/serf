@@ -1,7 +1,13 @@
 import {describe, expect, it} from 'vitest';
 import {tileIdx} from '../shared/grid.ts';
 import * as CommandKind from '../sim/commandKindEnum.ts';
-import {TICKS_PER_SECOND} from '../sim/defs/balance.ts';
+import {
+  FALLOW_FROM,
+  GROW_FROM,
+  SOW_FROM,
+  TICKS_PER_SECOND,
+  YEAR_TICKS,
+} from '../sim/defs/balance.ts';
 import {BUILDING_DEFS, OUTPUT_CAP} from '../sim/defs/buildings.ts';
 import * as BuildingTypeId from '../sim/defs/buildingTypeIdEnum.ts';
 import * as GoodId from '../sim/defs/goodIdEnum.ts';
@@ -42,6 +48,7 @@ import {
   snapPlayers,
   unitSnapshots,
 } from './snapshot.ts';
+import * as StaffingState from './staffingStateEnum.ts';
 
 /**
  * The reach readout: what a gatherer's card says is left in the ground
@@ -373,6 +380,27 @@ describe('snapBuilding: shortOf', () => {
     expect(snapBuilding(world, mine).shortOf).toBeUndefined();
   });
 
+  it('blames the calendar, not the water, for a field out of its harvest', () => {
+    const farmAt = (tick: number) => {
+      const world = shortWorld();
+      world.tick = tick;
+      const farm = placeBuiltBuilding(
+        world,
+        BuildingTypeId.wheatFarm,
+        0,
+        30,
+        30,
+      );
+      staffBuilding(world, farm);
+      settle(world);
+      return snapBuilding(world, farm).shortOf;
+    };
+    // In the harvest a dry rack is what stops the scythe...
+    expect(farmAt(0)).toEqual([GoodId.water]);
+    // ...but in the sowing nothing would be cut with the water anyway.
+    expect(farmAt(SOW_FROM * YEAR_TICKS)).toBeUndefined();
+  });
+
   it('names the ingredient a cold fire is asking for', () => {
     const world = shortWorld();
     const smith = smithIn(world);
@@ -496,8 +524,8 @@ describe('snapBuilding: shortOf', () => {
 
 /**
  * The health byte. It is a fraction of the unit's OWN full health, which is
- * not his kind's: armour research musters a knight at 120 against a base of
- * 80, and dividing by the kind saturated the byte at full until he was down
+ * not his kind's: armour research musters a knight at 180 against a base of
+ * 120, and dividing by the kind saturated the byte at full until he was down
  * to what an unarmoured man starts with — a third of him gone with nothing
  * to show for it, on the bar over his head and on the card that names him.
  */
@@ -511,17 +539,17 @@ describe('unitSnapshots: health', () => {
     const world = bareWorld();
     const knight = spawnUnit(world, UnitTypeId.knight, 0, 30.5, 30.5);
     // Mail Armor and Gilded Arms, as the barracks hands him out.
-    knight.hp = knight.maxHp = 120;
+    knight.hp = knight.maxHp = 180;
     expect(knight.maxHp).toBeGreaterThan(UNIT_DEFS[UnitTypeId.knight].hp);
     expect(snapOf(world, knight.id).hpPct).toBe(255);
-    expect(snapOf(world, knight.id).maxHp).toBe(120);
+    expect(snapOf(world, knight.id).maxHp).toBe(180);
 
-    knight.hp = 110; // one blow
-    expect(snapOf(world, knight.id).hpPct).toBe(Math.round((110 / 120) * 255));
+    knight.hp = 170; // one blow
+    expect(snapOf(world, knight.id).hpPct).toBe(Math.round((170 / 180) * 255));
     expect(snapOf(world, knight.id).hpPct).toBeLessThan(255);
-    // Against the kind's 80 this same man read past full, and clamped to it.
+    // Against the kind's 120 this same man read past full, and clamped to it.
     expect(
-      Math.round((110 / UNIT_DEFS[UnitTypeId.knight].hp) * 255),
+      Math.round((170 / UNIT_DEFS[UnitTypeId.knight].hp) * 255),
     ).toBeGreaterThan(255);
   });
 
@@ -746,6 +774,48 @@ describe('snapBuilding: prodProgress01', () => {
     );
     tickWorld(world, cmds());
     expect(snapBuilding(world, smith).prodProgress01!).toBeGreaterThan(before);
+  });
+});
+
+describe("unitSnapshots: the farmer's year", () => {
+  const snapOf = (world: World, id: number): UnitSnapshot => {
+    for (const snap of unitSnapshots(world)) if (snap.id === id) return snap;
+    throw new Error(`unit ${id} is not in the snapshot`);
+  };
+  const farmAt = (tick: number) => {
+    const world = bareWorld();
+    world.tick = tick;
+    const farm = placeBuiltBuilding(world, BuildingTypeId.wheatFarm, 0, 30, 30);
+    const farmer = staffBuilding(world, farm);
+    return {world, farm, farmer};
+  };
+
+  it('mows while a sheaf is being cut, and stands while the farm is dry', () => {
+    const {world, farm, farmer} = farmAt(0);
+    expect(snapOf(world, farmer.id).workKind).toBe(WORK.mow);
+    expect(snapOf(world, farmer.id).action).toBe(ACTION.idle);
+    farm.prodTicksLeft = 50;
+    expect(snapOf(world, farmer.id).action).toBe(ACTION.work);
+  });
+
+  it('sows down his lanes through the fall, batch or none', () => {
+    const {world, farm, farmer} = farmAt(SOW_FROM * YEAR_TICKS);
+    expect(snapOf(world, farmer.id).workKind).toBe(WORK.sow);
+    expect(snapOf(world, farmer.id).action).toBe(ACTION.work);
+    farm.paused = true;
+    expect(snapOf(world, farmer.id).action).toBe(ACTION.idle);
+  });
+
+  it('asks for nobody while the field lies fallow', () => {
+    const {world, farm} = farmAt(FALLOW_FROM * YEAR_TICKS);
+    farm.workerId = undefined;
+    expect(snapBuilding(world, farm).staffing).toBeUndefined();
+    // ...nor for his scythe, which the castle's card would otherwise count
+    // as a tool the village lacks all winter.
+    expect(snapPlayers(world)[0]!.toolWants).toEqual({});
+    world.tick = GROW_FROM * YEAR_TICKS;
+    expect(snapBuilding(world, farm).staffing).toBe(StaffingState.needed);
+    expect(snapPlayers(world)[0]!.toolWants).toEqual({[GoodId.scythe]: 1});
   });
 });
 

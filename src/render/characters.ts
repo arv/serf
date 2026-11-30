@@ -276,8 +276,8 @@ export interface CharacterVisual {
   /** The close-up and village-view bodies (see showDetail). */
   detail?: DetailLevels;
   /** The fishing rod's line node, when a rod is the equipped work tool.
-   * Re-hung plumb every frame by updateRodLine — see it for why this
-   * cannot be baked. */
+   * Re-hung plumb, and let out to the water when there is a hole to reach,
+   * every frame by updateRodLine — see it for why this cannot be baked. */
   rodLine?: THREE.Object3D;
 }
 
@@ -926,10 +926,11 @@ function scytheProp(): THREE.Group {
  * Which is NOT far enough to wet it: a fishery's deck clears the waterline
  * by about 0.47 on a median shore (0.4 to 0.9 across seeds 1-5 — pad height
  * from the height field, plus PIER_DECK_Y), so the float rides in the air
- * short of the lake. That is how it has always hung here and it is left
- * alone on purpose, because the honest fix is not a bigger constant: the
- * drop wanted is `deckY - WATER_LEVEL`, which is per-site, and pierFit is
- * the one that knows it.
+ * short of the lake. A bigger constant is not the fix for that: the drop
+ * wanted is the tip's height over the water, which is per-site, so it is
+ * worked out a frame at a time instead (updateRodLine's `waterY`) — today
+ * only for a man fishing a hole in the ice, where a float hanging over
+ * the hole reads as a line that never went in.
  */
 export const ROD_LINE_STRETCH = 1.4;
 
@@ -1042,21 +1043,10 @@ function fishingPoleProp(): THREE.Group {
   const rod = kkAssets!.props.get('tools/fishing_rod')!.clone();
   const s = 0.36;
   rod.scale.setScalar(s);
-  // Stretch the line node (its mesh hangs from the tip) and counter-scale
-  // the floater and hook it carries so they keep their shape while riding
-  // down toward the water. See ROD_LINE_STRETCH for how far, and why.
-  const K = ROD_LINE_STRETCH;
+  // Stretch the line toward the water. See ROD_LINE_STRETCH for how far,
+  // and why; updateRodLine lets it out further over a hole in the ice.
   const line = rod.getObjectByName('fishing_rod_line');
-  if (line) {
-    line.scale.y *= K;
-    // By name, not "all children": if the loader ever splits the line
-    // node's own mesh into a child primitive, a blanket counter-scale
-    // would catch it and cancel the stretch.
-    for (const name of ['fishing_rod_floater', 'fishing_rod_hook']) {
-      const o = rod.getObjectByName(name);
-      if (o) o.scale.y /= K;
-    }
-  }
+  if (line) stretchLine(line, ROD_LINE_STRETCH);
   // Swing the shaft onto ROD_AIM — the man's forward, NOT the axis his two
   // fists make; see ROD_AIM for why those differ and what it costs — and
   // slide the rod down its own haft so the right fist closes GRIP_SLIDE
@@ -1092,10 +1082,46 @@ const LINE_PLUMB = new THREE.Quaternion().setFromUnitVectors(
   LINE_HANG,
   new THREE.Vector3(0, -1, 0),
 );
+const LINE_PARENT_P = new THREE.Vector3();
 const LINE_PARENT_Q = new THREE.Quaternion();
+const LINE_PARENT_S = new THREE.Vector3();
+const LINE_TIP = new THREE.Vector3();
+
+/** The float on the line: what a line let out to the water sets on it. */
+const LINE_FLOAT = 'fishing_rod_floater';
+/** What rides down the line, which keeps its own shape however far the
+ * line is stretched. By name, not "all children": if the loader ever
+ * splits the line node's own mesh into a child primitive, a blanket
+ * counter-scale would catch it and cancel the stretch. */
+const LINE_TACKLE = [LINE_FLOAT, 'fishing_rod_hook'] as const;
 
 /**
- * Hang the fishing line plumb, against the pose the clip has just struck.
+ * Stretch the line node `k` times its authored length, the float and hook
+ * counter-scaled so they ride down it at their own size.
+ *
+ * Set outright, not multiplied in: the pack authors all three nodes at unit
+ * scale (fishing_rod.gltf gives them none), and updateRodLine calls this
+ * every frame, where a relative stretch would compound.
+ */
+function stretchLine(line: THREE.Object3D, k: number): void {
+  line.scale.y = k;
+  for (const name of LINE_TACKLE) {
+    const o = line.getObjectByName(name);
+    if (o) o.scale.y = 1 / k;
+  }
+}
+
+/**
+ * Hang the fishing line plumb, against the pose the clip has just struck —
+ * and, given the height of the water under it, long enough to reach it:
+ * the float riding on `waterY`, the hook under it.
+ *
+ * Without `waterY` the line keeps its authored length (ROD_LINE_STRETCH),
+ * which leaves the float short of the lake off any deck. How far short is
+ * per-site — the planks' height over the water — so the reach can only be
+ * worked out here, against the tip this frame posed. sceneSync asks for it
+ * while a man fishes a hole in the ice, where a float hanging over the hole
+ * is a line that never went into it.
  *
  * A rod is rigid and belongs to the fist: it rolls and swings with the
  * wrist, and that is right. A line does not — it answers to gravity and
@@ -1110,15 +1136,29 @@ const LINE_PARENT_Q = new THREE.Quaternion();
  * plain idle — a line standing up out of the rod like a wire. The bound
  * looked safe only because it had been measured across one clip.
  *
- * Cheap enough to run unconditionally: one quaternion off the parent and
- * one copy, for the handful of men holding rods.
+ * Cheap enough to run unconditionally: one matrix off the parent and a
+ * handful of copies, for the handful of men holding rods.
  */
-export function updateRodLine(visual: CharacterVisual): void {
+export function updateRodLine(visual: CharacterVisual, waterY?: number): void {
   const line = visual.rodLine;
   const parent = line?.parent;
   if (!line || !parent) return;
-  parent.getWorldQuaternion(LINE_PARENT_Q);
+  parent.updateWorldMatrix(true, false);
+  parent.matrixWorld.decompose(LINE_PARENT_P, LINE_PARENT_Q, LINE_PARENT_S);
   line.quaternion.copy(LINE_PLUMB).premultiply(LINE_PARENT_Q.invert());
+  let k = ROD_LINE_STRETCH;
+  const float = line.getObjectByName(LINE_FLOAT);
+  if (waterY !== undefined && float) {
+    const tipY = LINE_TIP.copy(line.position).applyMatrix4(
+      parent.matrixWorld,
+    ).y;
+    // Hung plumb, the line's own axis is the world's vertical, so the float
+    // drops its authored depth down the line per unit of stretch, through
+    // the hand's scale (uniform: every scale on the way down is a scalar).
+    const perUnit = -float.position.y * LINE_PARENT_S.y;
+    if (perUnit > 0 && tipY > waterY) k = (tipY - waterY) / perUnit;
+  }
+  stretchLine(line, k);
 }
 
 /** How far down its own haft a tool is gripped, world units. Exported so
@@ -1426,6 +1466,7 @@ const WORK_TOOLS: Record<number, () => THREE.Group> = {
   6: () => new THREE.Group(), // WORK.draw — bare hands on the well crank
   7: fishingPoleProp, // WORK.fish
   8: packScytheProp, // WORK.mow
+  9: () => new THREE.Group(), // WORK.sow — the seed goes out of a bare fist
 };
 
 /** setWorkTool sentinel: hands are full (carrying goods) — no tool shows,

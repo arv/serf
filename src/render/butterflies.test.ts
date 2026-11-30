@@ -1,6 +1,15 @@
 import * as THREE from 'three';
-import {describe, expect, it} from 'vitest';
-import {butterflyQuad, wander} from './butterflies';
+import {describe, expect, it, vi} from 'vitest';
+import type {MapView} from '../sim/map';
+import * as Terrain from '../sim/terrainEnum.ts';
+import {Butterflies, butterflyQuad, wander} from './butterflies';
+import {HeightField} from './heightField';
+
+// The sprite is painted on a 2D canvas, which node has none of; nothing
+// here reads it.
+vi.mock('./spriteTextures', () => ({
+  makeButterflySprite: (): THREE.Texture => new THREE.Texture(),
+}));
 
 /** Where the sprite's head points at `yaw`: +Z at yaw 0, as the quad is built. */
 function facing(yaw: number): [number, number] {
@@ -84,5 +93,84 @@ describe('butterfly quad', () => {
     const {min, max} = geometry.boundingBox!;
     expect(max.x - min.x).toBeCloseTo(0.22);
     expect(max.z - min.z).toBeCloseTo(0.17);
+  });
+});
+
+describe('butterflies through the year', () => {
+  const SIZE = 96;
+  const PLAY = 64;
+  const n = SIZE * SIZE;
+  const map: MapView = {
+    size: SIZE,
+    play: PLAY,
+    terrain: new Uint8Array(n).fill(Terrain.Grass),
+    resource: new Uint8Array(n),
+    blocked: new Uint8Array(n),
+    buildingAt: new Int16Array(n).fill(-1),
+    pathLevel: new Uint8Array(n),
+    height: new Float32Array(n).fill(0.6),
+  };
+  const make = (): Butterflies =>
+    new Butterflies(map, new HeightField(map.height, SIZE));
+  const at = new THREE.Matrix4();
+  const where = new THREE.Vector3();
+  /** Where the ones still out are, by z. */
+  const outZ = (b: Butterflies): number[] => {
+    const zs: number[] = [];
+    for (let k = 0; k < b.mesh.count; k++) {
+      b.mesh.getMatrixAt(k, at);
+      zs.push(where.setFromMatrixPosition(at).z);
+    }
+    return zs;
+  };
+
+  it('are all out in summer', () => {
+    const b = make();
+    const all = b.mesh.count;
+    expect(all).toBeGreaterThan(8);
+    b.update(1000, 0);
+    expect(b.mesh.count).toBe(all);
+    // And the editor, which has no seasons, keeps the summer.
+    b.update(2000);
+    expect(b.mesh.count).toBe(all);
+  });
+
+  it('are none of them out in winter', () => {
+    const b = make();
+    b.update(1000, 1);
+    expect(b.mesh.count).toBe(0);
+    // Gone before the valley is white, not as it turns white.
+    b.update(1000, 0.5);
+    expect(b.mesh.count).toBe(0);
+  });
+
+  it('leave one by one as the snow comes, and come back as it goes', () => {
+    const b = make();
+    const all = b.mesh.count;
+    const counts: number[] = [];
+    for (let s = 0; s <= 1; s += 0.02) {
+      b.update(1000, s);
+      counts.push(b.mesh.count);
+    }
+    for (let i = 1; i < counts.length; i++)
+      expect(counts[i]).toBeLessThanOrEqual(counts[i - 1]!);
+    // Thinning, not blinking out: some snow, some butterflies.
+    expect(counts.some(c => c > 0 && c < all)).toBe(true);
+    b.update(1000, 0);
+    expect(b.mesh.count).toBe(all);
+  });
+
+  // The snow sends them off from the end of the list; were the list in
+  // tile order, the last ones out would all be at one end of the valley.
+  it('leaves the last ones out scattered over the valley', () => {
+    const b = make();
+    const middle = SIZE / 2;
+    for (const s of [0.25, 0.4]) {
+      b.update(1000, s);
+      const zs = outZ(b);
+      expect(zs.length).toBeGreaterThan(1);
+      expect(zs.some(z => z < middle)).toBe(true);
+      expect(zs.some(z => z > middle)).toBe(true);
+    }
   });
 });

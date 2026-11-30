@@ -14,18 +14,23 @@ import {exactDist} from '../shared/math.ts';
 import {distToFootprint} from '../sim/arrival.ts';
 import {batchTicks} from '../sim/batchTicks.ts';
 import * as BuildingState from '../sim/buildingStateEnum.ts';
-import {HIRE_SERF_TICKS, TICKS_PER_SECOND} from '../sim/defs/balance.ts';
+import {
+  HIRE_SERF_TICKS,
+  TICKS_PER_SECOND,
+  farmSeasonAt,
+} from '../sim/defs/balance.ts';
 import {
   OUTPUT_CAP,
-  TOOL_OF,
   buildingDef,
   convertRecipeOf,
   gatherOrigin,
   gatherRecipeOf,
+  postInSeason,
   rationOf,
   type BuildingDef,
 } from '../sim/defs/buildings.ts';
 import * as BuildingTypeId from '../sim/defs/buildingTypeIdEnum.ts';
+import * as FarmSeason from '../sim/defs/farmSeasonEnum.ts';
 import * as GoodId from '../sim/defs/goodIdEnum.ts';
 import {GOODS, goodEntries, type GoodAmounts} from '../sim/defs/goods.ts';
 import * as RecipeKind from '../sim/defs/recipeKindEnum.ts';
@@ -37,8 +42,9 @@ import {centerOf, type Building, type Owner} from '../sim/entities.ts';
 import * as HaulPhase from '../sim/haulPhaseEnum.ts';
 import {countResourceNear, countWorkableResourceNear} from '../sim/map.ts';
 import {builderHasWork} from '../sim/systems/construction.ts';
+import {postToolWanted} from '../sim/systems/production.ts';
 import * as TileResource from '../sim/tileResourceEnum.ts';
-import type {Unit} from '../sim/units.ts';
+import {cargoOf, type Unit} from '../sim/units.ts';
 import * as UnitTaskKind from '../sim/unitTaskKindEnum.ts';
 import type {World} from '../sim/world.ts';
 import type {BuildingSnap, JobSnap, PlayerSnap} from './messages.ts';
@@ -48,6 +54,7 @@ import {
   PROFESSION,
   WORK,
   type UnitSnapshot,
+  packCarry,
 } from './sabLayout.ts';
 import * as StaffingState from './staffingStateEnum.ts';
 
@@ -58,10 +65,11 @@ export function snapBuilding(world: World, b: Building): BuildingSnap {
   let staffing: BuildingSnap['staffing'];
   // A paused post is not asking for anyone — pausing emptied it on purpose —
   // so it reports no staffing state rather than a false "needed" alarm.
+  // So is a field gone fallow: its farmer was sent off for the winter.
   const wantsStaff =
     !b.paused &&
     (b.state === BuildingState.built
-      ? def.workerKind !== undefined
+      ? def.workerKind !== undefined && postInSeason(def, world.tick)
       : b.state === BuildingState.site && !def.isRoad);
   if (wantsStaff) {
     const worker =
@@ -322,10 +330,16 @@ function shortageOf(
     // productionSystem stops at the worker check before convertStep is
     // ever reached, so an empty oven wants its cauldron, not its flour.
     // A roof that needs no one (the well) is never stopped that way and
-    // reports its inputs whoever is or is not about.
+    // reports its inputs whoever is or is not about. Nor is a field out of
+    // its harvest: convertStep stops on the season before it ever looks at
+    // the water, so a dry rack then is the calendar, not a shortage.
     if (
       b.prodTicksLeft === undefined &&
-      (def.workerKind === undefined || manned)
+      (def.workerKind === undefined || manned) &&
+      !(
+        convertRecipeOf(def)?.crop === true &&
+        farmSeasonAt(world.tick) !== FarmSeason.harvest
+      )
     ) {
       kinds |= DemandKind.input;
     }
@@ -549,16 +563,8 @@ export function snapPlayers(world: World): PlayerSnap[] {
     const housing = buildingDef(b.type).housing;
     if (housing) beds.set(b.owner, (beds.get(b.owner) ?? 0) + housing);
     // An open post whose tool is neither on its rack nor on the road.
-    const tool = TOOL_OF[b.type];
-    if (
-      tool &&
-      !b.paused &&
-      (b.inputs[tool] ?? 0) + (b.inbound[tool] ?? 0) === 0
-    ) {
-      const worker =
-        b.workerId !== undefined ? world.units.get(b.workerId) : undefined;
-      if (!worker || worker.dead) wantTool(b.owner, tool);
-    }
+    const tool = postToolWanted(world, b);
+    if (tool !== undefined) wantTool(b.owner, tool);
   }
   // ...and one over the units for the rest of the heads. Bandits own no
   // seat, so their raiders never land in the map.
@@ -635,6 +641,7 @@ export function snapJobs(world: World, owner?: number): JobSnap[] {
       phase: j.phase,
       serfId: j.serfId,
       age: world.tick - j.createdTick,
+      ...(j.count !== undefined ? {count: j.count} : {}),
     });
   }
   return out;
@@ -799,6 +806,16 @@ function actionOf(w: World, u: Unit, engaged: boolean): number {
           : ACTION.idle;
       }
       if (home.prodTicksLeft !== undefined) return ACTION.work;
+      // The fall's work on a field is the sowing, which makes nothing and
+      // so runs no batch: he is at it for as long as he holds an open
+      // post through the season.
+      if (
+        !home.paused &&
+        home.state === BuildingState.built &&
+        convertRecipeOf(buildingDef(home.type))?.crop === true &&
+        farmSeasonAt(w.tick) === FarmSeason.sow
+      )
+        return ACTION.work;
     }
   }
   return ACTION.idle;
@@ -839,7 +856,9 @@ function workKindOf(w: World, u: Unit): number {
     return def.recipe.resource === TileResource.Wood ? WORK.chop : WORK.pickaxe;
   }
   if (home.type === BuildingTypeId.weaponsmith) return WORK.hammer;
-  if (home.type === BuildingTypeId.wheatFarm) return WORK.mow; // scythe in the rows
+  if (home.type === BuildingTypeId.wheatFarm)
+    // Scythe in the rows, or seed down them in the fall.
+    return farmSeasonAt(w.tick) === FarmSeason.sow ? WORK.sow : WORK.mow;
   if (home.type === BuildingTypeId.well) return WORK.draw; // cranking the bucket up
   if (home.type === BuildingTypeId.fishery) return WORK.fish; // pole out on the pier
   return WORK.tend;
@@ -850,13 +869,23 @@ function workKindOf(w: World, u: Unit): number {
  * owner is holding one — the serfs and workers it speeds as much as the
  * soldiers, so a village under one reads as a village under one. Bandits
  * have no player entry and so no festival, and the lookup says so rather
- * than indexing past the seats with their raw owner byte.
+ * than indexing past the seats with their raw owner byte. And the cart a
+ * serf has in hand, which the renderer puts his load on.
  */
 function buffsOf(w: World, u: Unit, action: number): number {
   if (action === ACTION.dead) return 0;
-  return (w.players[u.owner]?.techs.festivalTicksLeft ?? 0) > 0
-    ? BUFF.festival
-    : 0;
+  return (
+    ((w.players[u.owner]?.techs.festivalTicksLeft ?? 0) > 0
+      ? BUFF.festival
+      : 0) | cartBuff(u)
+  );
+}
+
+/** The BUFF bit for the cart a unit has in hand, if any. */
+function cartBuff(u: Unit): number {
+  if (u.cart === GoodId.sled) return BUFF.sled;
+  if (u.cart === GoodId.wheelbarrow) return BUFF.barrow;
+  return 0;
 }
 
 export function* unitSnapshots(w: World): Generator<UnitSnapshot> {
@@ -878,7 +907,7 @@ export function* unitSnapshots(w: World): Generator<UnitSnapshot> {
       kind: u.kind,
       owner: u.owner, // numeric owner rides the aux byte raw
       // Against the man's own full health, not his kind's: armour research
-      // musters a knight at 120 where the kind says 80, and dividing by the
+      // musters a knight at 180 where the kind says 120, and dividing by the
       // kind left him reading untouched down to his last two thirds.
       hpPct:
         action === ACTION.dead
@@ -886,7 +915,10 @@ export function* unitSnapshots(w: World): Generator<UnitSnapshot> {
           : Math.max(0, Math.min(255, Math.round((u.hp / u.maxHp) * 255))),
       // ...and the maximum itself, so a card can name the pair.
       maxHp: Math.min(255, Math.round(u.maxHp)),
-      carrying: action === ACTION.dead ? 0 : carryingCode(u.carrying),
+      carrying:
+        action === ACTION.dead
+          ? 0
+          : packCarry(carryingCode(u.carrying), cargoOf(u)),
       action,
       // Published whenever the unit has a post, not just mid-swing: the
       // renderer keeps the axe in the woodcutter's fist on the walk out

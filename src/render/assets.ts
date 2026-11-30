@@ -160,7 +160,6 @@ const PIER_RUN =
   PIER_TILES / templateScale(BUILDING_DEFS[BuildingTypeId.fishery]);
 
 const DECOR_PROP_FILES = [
-  'wheelbarrow',
   'sack',
   'bucket_water',
   'barrel',
@@ -353,7 +352,9 @@ const GLB_PROP_FILES = [
 
 // No goods-shaped decor on producers whose live stock piles up outside:
 // the woodcutter's baked lumber pile read as planks that were never
-// hauled. Tools and scenery (wheelbarrows, ore rocks) stay.
+// hauled. Tools and scenery (ore rocks) stay. Nor a wheelbarrow anywhere:
+// a barrow is a good now (render/barrows.ts), and one standing in a yard
+// would read as a barrow the castle does not have.
 /**
  * Openings a training building backs in something other than the usual dark
  * slate recess — see VoidPaint. Exported for the fixture that runs the
@@ -481,7 +482,7 @@ interface Assets {
   natureMaterial: THREE.Material;
   /** Painted, mossy stone for the rocks. */
   stoneMaterial: THREE.Material;
-  /** Loaded pack prop scenes (wheelbarrow, resource piles...). */
+  /** Loaded pack prop scenes (sacks, resource piles...). */
   props: Map<string, THREE.Group>;
   /**
    * The pack's own building material, kept for the templates built after
@@ -825,7 +826,11 @@ function splitTeamColorGroups(root: THREE.Object3D): void {
     const geo = (o.geometry as THREE.BufferGeometry).clone();
     const index = geo.getIndex();
     const uv = geo.getAttribute('uv');
-    if (!index || !uv) return;
+    if (!uv) return;
+    // An extruded shape — the monument's shield — comes out non-indexed,
+    // its triangles plain runs of three vertices. Skipping those left the
+    // shield in the pack's stock green on every seat's monument.
+    const vertex = (i: number): number => (index ? index.getX(i) : i);
     const inSlot = (i: number): boolean => {
       const u = uv.getX(i);
       const v = uv.getY(i);
@@ -833,10 +838,10 @@ function splitTeamColorGroups(root: THREE.Object3D): void {
     };
     const plain: number[] = [];
     const team: number[] = [];
-    for (let i = 0; i < index.count; i += 3) {
-      const a = index.getX(i);
-      const b = index.getX(i + 1);
-      const c = index.getX(i + 2);
+    for (let i = 0; i < (index ?? uv).count; i += 3) {
+      const a = vertex(i);
+      const b = vertex(i + 1);
+      const c = vertex(i + 2);
       // A triangle belongs to the team slot only if it lies wholly inside.
       (inSlot(a) && inSlot(b) && inSlot(c) ? team : plain).push(a, b, c);
     }
@@ -864,6 +869,9 @@ function teamMaterial(
     m = painted
       ? new PaintedMaterial({color, side: THREE.DoubleSide})
       : new THREE.MeshLambertMaterial({color});
+    // Whose it is has to outlast the winter: the seasons snow this slot
+    // lightly and in patches (seasons.ts), where a plain roof goes white.
+    m.userData.team = true;
     teamMaterials.set(key, m);
   }
   return m;

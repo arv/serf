@@ -3,7 +3,15 @@ import {DEFAULT_MAP_SIZE, gridFor} from '../shared/grid';
 import {CameraRig, type ViewBounds, type ViewFrame} from './cameraRig';
 import {FramesInFlight} from './framesInFlight';
 import {setViewHeight} from './japanModels';
-import {background, fog, groundBounce, skyLight} from './palette';
+import {
+  background,
+  fog,
+  groundBounce,
+  skyLight,
+  skyStrength,
+  sunLight,
+  sunStrength,
+} from './palette';
 import {setOutlineViewportHeight} from './xrayOutline';
 
 /**
@@ -143,10 +151,10 @@ export class GameRenderer {
     this.scene.background = new THREE.Color(background);
     this.rig = new CameraRig(canvas, interactive);
 
-    const hemi = new THREE.HemisphereLight(skyLight, groundBounce, 1.25);
+    const hemi = new THREE.HemisphereLight(skyLight, groundBounce, skyStrength);
     this.scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight(0xffe6bd, 2.95);
+    const sun = new THREE.DirectionalLight(sunLight, sunStrength);
     sun.castShadow = true;
     this.#shadowMapSize = coarse ? 1024 : 2048;
     sun.shadow.mapSize.set(this.#shadowMapSize, this.#shadowMapSize);

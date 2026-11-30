@@ -2,7 +2,12 @@ import type {Enum} from '../../shared/enum.ts';
 import {atBuilding, walkToBuilding} from '../arrival.ts';
 import * as BuildingState from '../buildingStateEnum.ts';
 import {ALE_TRAIN_SPEEDUP, TICKS_PER_SECOND} from '../defs/balance.ts';
-import {TOOL_OF, buildingDef, garrisonRoom} from '../defs/buildings.ts';
+import {
+  TOOL_OF,
+  buildingDef,
+  garrisonRoom,
+  postInSeason,
+} from '../defs/buildings.ts';
 import * as GoodId from '../defs/goodIdEnum.ts';
 import {GOODS, goodEntries} from '../defs/goods.ts';
 import * as TechId from '../defs/techIdEnum.ts';
@@ -16,6 +21,7 @@ import {builderHasWork} from './construction.ts';
 import {bindWorker, consumePostTool, unbindWorker} from './production.ts';
 import {evictGarrison, releaseSpentTrainingHolds} from './training.ts';
 
+type GoodId = Enum<typeof GoodId>;
 type UnitTypeId = Enum<typeof UnitTypeId>;
 
 const REQUEST_INTERVAL = 25; // ticks between recruitment sweeps
@@ -47,28 +53,87 @@ const BUILDER_STARVED_TICKS = 10 * TICKS_PER_SECOND;
 export function staffingSystem(world: World): void {
   handleArrivals(world);
   if (world.tick % REQUEST_INTERVAL === 0) {
-    releaseObsoletePosts(world);
+    releaseIdlePosts(world);
     emptyHaltedTowers(world);
   }
   requestRecruits(world, world.tick % REQUEST_INTERVAL !== 0);
 }
 
 /**
- * A standing building holding a resident its def no longer wants gives them
- * back. Nothing in a running match makes one — construction already releases
- * the builder when a workerless building tops out — but a *save* does: the
- * well kept a keeper until this version, so a file written by an older build
- * still has one bound to a post that no longer exists. Left alone they stand
- * at the windlass forever, a hand the village paid for and can never use.
+ * A standing building holding a resident it does not want gives them back.
+ * Two ways for that to happen:
  *
- * Written as a rule rather than a well-shaped migration because the next def
- * to drop its post should not need a second one.
+ * - the field's winter (postInSeason). Fallow under the snow the farm has
+ *   nothing for its farmer to do, so he goes back to the serf pool to haul
+ *   and build until the post calls a hand back at the thaw. His scythe
+ *   goes on the shelf as any dismissed man's tool does (unbindWorker), and
+ *   evacuation carries it to the castle, where a raid cannot burn it with
+ *   the roof and a halted farm cannot hold it on a peg nobody will take it
+ *   from. The field asks for it back with the thaw (postToolWanted).
+ * - a def that dropped its post. Nothing in a running match makes one —
+ *   construction already releases the builder when a workerless building
+ *   tops out — but a *save* does: the well kept a keeper until that
+ *   version, so a file written by an older build still has one bound to a
+ *   post that no longer exists. Left alone they stand at the windlass
+ *   forever, a hand the village paid for and can never use. Written as a
+ *   rule rather than a well-shaped migration because the next def to drop
+ *   its post should not need a second one.
+ *
+ * And a post that is not asking for its tool (postToolWanted) holds none
+ * on its rack either, however one got there. It goes on the shelf a
+ * dismissed man's goes on, by the same rule and for the same reasons — a
+ * move, not a mint, so nothing is ledgered. Two posts are not asking:
+ *
+ * - a field in its winter: a haul that set out before the snow and lands
+ *   in it, a recruit who reached the door to find the field gone fallow
+ *   and stood down with the scythe still on its peg, a save from the build
+ *   that racked it for the winter.
+ * - a halted post. Halting a manned one frees its tool as it frees the
+ *   man (unbindWorker), but one halted while it still waited for its hand
+ *   held the tool on its rack: the recruit walking over is turned away at
+ *   the door, a halted post calls nobody else, and nothing counts it as
+ *   asking — so the tool was out of the economy until the post was started
+ *   again or sold. Here and not in the pause order, because a tool already
+ *   in a hauler's hands when the halt lands is still set down on the rack.
+ *   Starting the post again asks for one like any open post.
+ *
+ * A halted site gives its post's tool up too. Its rack holds the tool it
+ * pre-ordered for the builder who tops it out (walkDemands), and a halted
+ * frame neither rises nor calls for a builder, so that axe waited for
+ * nobody. A site's shelf is a shelf like a post's: evacuation and the
+ * supply search read it (logistics.ts), and starting the site again orders
+ * the tool through the site's own demand.
+ *
+ * And its borrowed hammer. The seat's hammers are what cap how many frames
+ * rise at once (placeSite), and a halted frame raises nothing, so one that
+ * kept its hammer held a place in that cap for as long as it stood halted.
+ * Halting is the lever for "give me the hands back, something else must
+ * get built", and it gave back the hands and not the hammer. Now the hammer
+ * goes onto the shelf and back on the frame's bill: it leaves the way the
+ * tool does, and starting the site again borrows one with the rest of what
+ * it still owes.
  */
-function releaseObsoletePosts(world: World): void {
+function releaseIdlePosts(world: World): void {
   for (const b of world.buildings.values()) {
-    if (b.dead || b.state !== BuildingState.built || b.workerId === undefined)
+    if (b.dead) continue;
+    if (b.state === BuildingState.site) {
+      if (b.paused) {
+        shelveRackedTool(b);
+        if (b.siteNeeds) {
+          const lent = shelveRacked(b, GoodId.hammer);
+          if (lent > 0)
+            b.siteNeeds[GoodId.hammer] =
+              (b.siteNeeds[GoodId.hammer] ?? 0) + lent;
+        }
+      }
       continue;
-    if (buildingDef(b.type).workerKind !== undefined) continue;
+    }
+    if (b.state !== BuildingState.built) continue;
+    const def = buildingDef(b.type);
+    const winter = !postInSeason(def, world.tick);
+    if (winter || b.paused) shelveRackedTool(b);
+    if (b.workerId === undefined || (def.workerKind !== undefined && !winter))
+      continue;
     const worker = world.units.get(b.workerId);
     if (!worker || worker.dead) {
       b.workerId = undefined;
@@ -79,6 +144,23 @@ function releaseObsoletePosts(world: World): void {
     // would otherwise strand the hand for good.
     unbindWorker(world, worker);
   }
+}
+
+/** Off the post's rack and onto its shelf, for evacuation to carry home. */
+function shelveRackedTool(b: Building): void {
+  const tool = TOOL_OF[b.type];
+  if (tool !== undefined) shelveRacked(b, tool);
+}
+
+/** Move what hangs on the rack to the shelf, which evacuation and the
+ * supply search read; how many moved. */
+function shelveRacked(b: Building, good: GoodId): number {
+  const racked = b.inputs[good] ?? 0;
+  if (racked > 0) {
+    b.inputs[good] = 0;
+    b.stock[good] = (b.stock[good] ?? 0) + racked;
+  }
+  return racked;
 }
 
 /**
@@ -238,7 +320,14 @@ function handleArrivals(world: World): void {
         );
       }
       unit.dead = true; // the person is now inside, training
-    } else if (def.workerKind && !liveWorker(world, b)) {
+    } else if (
+      def.workerKind &&
+      !liveWorker(world, b) &&
+      // Answered a field's call and found it gone fallow while he walked:
+      // stand down, as at a halted post. The scythe he would have taken
+      // down goes to the castle for the winter (releaseIdlePosts).
+      postInSeason(def, world.tick)
+    ) {
       // The serf takes up the post and becomes this building's worker —
       // if the post's tool is still on the rack to hand him (it was when
       // he was recruited; like the barracks' "ingredients were lost
@@ -401,6 +490,7 @@ function requestRecruits(world: World, starvedOnly: boolean): void {
       b.state === BuildingState.built &&
       def.workerKind !== undefined &&
       !liveWorker(world, b) &&
+      postInSeason(def, world.tick) &&
       // A tool-gated post summons nobody until its tool hangs in the
       // rack — recruiting first would walk a serf over to stand in front
       // of an empty peg while the axe is still on the road.
@@ -441,8 +531,15 @@ function requestRecruits(world: World, starvedOnly: boolean): void {
     // Someone walking under a player's move order is spoken for; recruiting
     // him mid-stride would make the order look ignored. Nor do we hire a
     // serf still holding a good — he owes that delivery first, and taking
-    // a post would strand it in his hands forever.
-    if (u.task.t === UnitTaskKind.idle && u.carrying === undefined) {
+    // a post would strand it in his hands forever. A cart the same: he is
+    // walking it home to the castle (returnCarts in logistics.ts), and a
+    // post would keep it in his hands for good, or a barracks or a tower
+    // take it in with him and lose it.
+    if (
+      u.task.t === UnitTaskKind.idle &&
+      u.carrying === undefined &&
+      u.cart === undefined
+    ) {
       let byKind = idleByOwner.get(u.owner);
       if (!byKind) idleByOwner.set(u.owner, (byKind = new Map()));
       let bucket = byKind.get(u.kind);

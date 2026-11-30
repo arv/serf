@@ -3,10 +3,12 @@
  * this file holds cross-cutting knobs so a balance pass is one screen.
  */
 import type {Enum} from '../../shared/enum.ts';
+import * as FarmSeason from './farmSeasonEnum.ts';
 import * as GoodId from './goodIdEnum.ts';
 import type {GoodAmounts} from './goods.ts';
 import * as UnitClass from './unitClassEnum.ts';
 
+type FarmSeason = Enum<typeof FarmSeason>;
 type GoodId = Enum<typeof GoodId>;
 type UnitClass = Enum<typeof UnitClass>;
 
@@ -238,6 +240,8 @@ export const EVAC_PRIORITY: Readonly<Record<GoodId, HaulPriority>> = {
   [GoodId.hammer]: 3,
   [GoodId.cauldron]: 3,
   [GoodId.rod]: 3,
+  [GoodId.sled]: 3,
+  [GoodId.wheelbarrow]: 3,
 };
 
 // Trails
@@ -398,3 +402,145 @@ export const WAYPOINT_QUEUE_CAP = 32;
 
 // Lost resident workers respawn after a mourning period.
 export const WORKER_RESPAWN_TICKS = 15 * TICKS_PER_SECOND;
+
+/**
+ * PROTOTYPE: the year, and the part of it the lakes will bear a man.
+ *
+ * A year is eight minutes, its last quarter winter; the look of it is
+ * render/seasons.ts, which turns on the same shares. The ice is hard for
+ * the whole of winter proper — from the moment the snow has finished
+ * coming to the moment it starts to go — and holds a few seconds into the
+ * thaw, which is as long as it still looks like ice.
+ *
+ * A function of the tick and nothing else, so it costs no state: nothing
+ * to save, nothing to hash, and every seat and every replay agree on it.
+ */
+export const YEAR_TICKS = 480 * TICKS_PER_SECOND;
+export const ICE_FROM = 0.75;
+export const ICE_UNTIL = 0.9;
+export const ICE_GRACE_TICKS = 8 * TICKS_PER_SECOND;
+
+export function iceBears(tick: number): boolean {
+  const into = tick % YEAR_TICKS;
+  return (
+    into >= ICE_FROM * YEAR_TICKS &&
+    into < ICE_UNTIL * YEAR_TICKS + ICE_GRACE_TICKS
+  );
+}
+
+/**
+ * PROTOTYPE: the field's year, on the same clock as the ice.
+ *
+ * Winter wheat, the only kind a field that sleeps under snow can grow. As
+ * shares of the year:
+ *
+ *   harvest  0.0 to 0.6  ripe; the scythe goes in. The match opens here.
+ *   sow      0.6 to 0.7  the stubble turned and the seed broadcast, ahead
+ *                        of the snow (which starts to fall at 0.65 and
+ *                        lies from about 0.7: render/seasons.ts).
+ *   fallow   0.7 to 0.9  asleep under it. Winter proper is 0.75 to 0.9.
+ *   grow     0.9 to 1.0  the thaw: up green, and gold by the time it ends.
+ *
+ * Only the harvest makes wheat. The farm does not lose a sheaf by it,
+ * though: the harvest brings in the whole year's (HARVEST_SHARE, and the
+ * wheat farm's recipe in defs/buildings.ts), so the village is fed the
+ * same across a year and has to carry the winter on what it put by.
+ *
+ * The ice's bargain too: a function of the tick and nothing else.
+ */
+export const SOW_FROM = 0.6;
+export const FALLOW_FROM = 0.7;
+export const GROW_FROM = ICE_UNTIL;
+/** The share of the year a field stands ripe. */
+export const HARVEST_SHARE = SOW_FROM;
+
+/** Where each season of the field's year ends, as a share of the year, in
+ * the order the year walks them. */
+const FARM_YEAR: readonly {season: FarmSeason; until: number}[] = [
+  {season: FarmSeason.harvest, until: SOW_FROM},
+  {season: FarmSeason.sow, until: FALLOW_FROM},
+  {season: FarmSeason.fallow, until: GROW_FROM},
+  {season: FarmSeason.grow, until: 1},
+];
+
+/** The field's season at `tick`. */
+export function farmSeasonAt(tick: number): FarmSeason {
+  return farmYearAt(tick).season;
+}
+
+/** Ticks until the field's season at `tick` gives way to the next. */
+export function farmSeasonLeft(tick: number): number {
+  return Math.ceil(farmYearAt(tick).until * YEAR_TICKS - (tick % YEAR_TICKS));
+}
+
+function farmYearAt(tick: number): (typeof FARM_YEAR)[number] {
+  const into = tick % YEAR_TICKS;
+  for (const step of FARM_YEAR) if (into < step.until * YEAR_TICKS) return step;
+  return FARM_YEAR[FARM_YEAR.length - 1]!;
+}
+
+/**
+ * PROTOTYPE: winter on the ground. While the snow lies whole — from the
+ * moment it has finished coming until the thaw begins — everyone walks
+ * slower, and a serf hauls by sled. Not in the thaw: slush is no ground
+ * for a runner, and the sleds go home with the first of it.
+ *
+ * The snow covers everything, roads included: SNOW_SPEED is the pace on
+ * grass, trail, paving and ice alike. A summer road network is worth
+ * nothing in winter, and a sled runs anywhere the snow lies. It slows
+ * soldiers and raiders with the rest; nobody is excused.
+ *
+ * A sled is what the season gives back: SLED_LOAD of one good from one
+ * door to another in a single walk. Sleds are forged at the Smith from
+ * wood, kept at the castle and lent one to a walk, so the village's sled
+ * count is how many haulers can go four-up at once. Summer is when a
+ * village gathers and winter is when it moves what it gathered.
+ */
+export const WINTER_UNTIL = ICE_UNTIL;
+export const SNOW_SPEED = 0.8;
+export const SLED_LOAD = 4;
+/**
+ * How many sleds the AI keeps (stockTheCarts in economyRules.ts). A player
+ * orders his own at the Smith: auto never makes one, so a village has
+ * exactly the sleds somebody asked for.
+ */
+export const SLED_STOCK = 3;
+
+/**
+ * The rest of the year's cart: a wheelbarrow takes BARROW_LOAD of one good
+ * in a walk, the way a sled takes SLED_LOAD, from the end of the thaw to
+ * the first hard frost — the three quarters of the year with no snow on
+ * the ground. Cheaper than a sled (two wood to its three) and half the
+ * load. Kept, lent, fetched and brought back exactly as the sleds are,
+ * from the same castle. BARROW_STOCK is the AI's, as SLED_STOCK is.
+ */
+export const BARROW_LOAD = 2;
+export const BARROW_STOCK = 3;
+
+/** A cart: the good a walk of more than one load borrows, and how many it
+ * takes. */
+export interface Cart {
+  readonly good: GoodId;
+  readonly load: number;
+}
+const SLED: Cart = {good: GoodId.sled, load: SLED_LOAD};
+const BARROW: Cart = {good: GoodId.wheelbarrow, load: BARROW_LOAD};
+
+/**
+ * The cart the season gives at `tick`: a sled while the snow lies, a
+ * wheelbarrow while it does not, and nothing in the thaw — slush is no
+ * ground for a runner and mud none for a wheel, so from WINTER_UNTIL to the
+ * year's end every load is its own walk.
+ */
+export function cartFor(tick: number): Cart | undefined {
+  if (isWinter(tick)) return SLED;
+  return tick % YEAR_TICKS < ICE_FROM * YEAR_TICKS ? BARROW : undefined;
+}
+
+/** The goods that are carts, in the order the castle parks them. */
+export const CART_GOODS: readonly GoodId[] = [GoodId.sled, GoodId.wheelbarrow];
+
+export function isWinter(tick: number): boolean {
+  const into = tick % YEAR_TICKS;
+  return into >= ICE_FROM * YEAR_TICKS && into < WINTER_UNTIL * YEAR_TICKS;
+}

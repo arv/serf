@@ -55,7 +55,7 @@ import {
 import {parseMapData, type MapFile} from './mapFile.ts';
 import {findPath, nearestWalkable} from './path.ts';
 import {makePlayer, type PlayerState} from './player.ts';
-import {makeUnit, type Unit} from './units.ts';
+import {cargoOf, makeUnit, type Unit} from './units.ts';
 import * as UnitTaskKind from './unitTaskKindEnum.ts';
 
 export type GameEventKind = Enum<typeof GameEventKindNs>;
@@ -89,6 +89,12 @@ export interface HaulJob {
   createdTick: number;
   phase: HaulPhase;
   serfId?: EntityId;
+  /**
+   * How many of `good` this one walk moves, when more than one: a cart's
+   * load (cartFor in defs/balance.ts; createJob in systems/logistics.ts). Absent is
+   * one. Every reservation the job holds is held this many times over.
+   */
+  count?: number;
   /**
    * This haul was booked by an ordered repair. Cancelling the repair stands
    * exactly these down and leaves everything else walking: a weaponsmith
@@ -177,8 +183,15 @@ export interface World {
 
 export type MatchOutcome =
   | {state: MatchStateNs.playing}
-  /** winner null = the last player fell too (solo loss / mutual destruction). */
-  | {state: MatchStateNs.over; winner: Owner | null};
+  | {
+      state: MatchStateNs.over;
+      /** null = the last player fell too (solo loss / mutual destruction). */
+      winner: Owner | null;
+      /** The middle of the finished monument that decided it, in tiles.
+       * Absent when the match ended any other way — which makes this the
+       * one thing an end card can read to say HOW, and where to look. */
+      monument?: {x: number; y: number};
+    };
 
 export interface AdminState {
   /** Admin commands are honored at all (set once at world creation, so every
@@ -205,6 +218,11 @@ export type GameEvent =
   | {kind: GameEventKindNs.playerEliminated; player: Owner}
   | {kind: GameEventKindNs.gameOver; winner: Owner | null}
   | {kind: GameEventKindNs.objectiveComplete; index: number; player: Owner}
+  /** `owner`'s monument site took its first delivery — the same moment it
+   * goes onto every rival's map (visibility.ts). Public: everyone but the
+   * owner is the audience, and `owner` is there only so the owner's own
+   * client can tell. No place on purpose: finding it is the rivals' job. */
+  | {kind: GameEventKindNs.monumentRising; owner: Owner}
   /** A player's building or unit lost hp. One event per strike, addressed
    * to the victim's owner; the client aggregates them into alerts. */
   | {
@@ -1016,8 +1034,9 @@ export function placeSite(
   b.hp = Math.max(1, Math.round(def.hp * 0.2));
   b.siteNeeds = {...def.cost};
   // Every real site borrows a hammer alongside its materials and returns
-  // it at completion (constructionSystem) — the loan that caps how many
-  // buildings can rise at once. Roads pave themselves and pay no loan.
+  // it at completion (constructionSystem), or while halted (releaseIdlePosts)
+  // — the loan that caps how many buildings can rise at once. Roads pave
+  // themselves and pay no loan.
   if (!def.isRoad && !def.systemOnly) {
     b.siteNeeds[GoodId.hammer] = (b.siteNeeds[GoodId.hammer] ?? 0) + 1;
   }
@@ -1254,8 +1273,13 @@ export function killUnit(world: World, unit: Unit): void {
   if (unit.carrying !== undefined) {
     // Already counted on the carrier's shoulders: a move to the ground,
     // no ledger entry (dropSalvage ledgers the burn if nothing can drop).
-    drops[unit.carrying] = 1;
+    drops[unit.carrying] = cargoOf(unit);
     unit.carrying = undefined;
+    unit.carryCount = undefined;
+  }
+  if (unit.cart !== undefined) {
+    drops[unit.cart] = (drops[unit.cart] ?? 0) + 1;
+    unit.cart = undefined;
   }
   // The resident's tool was consumed when he took the post up, and until
   // now it was buried with him — the raid's second bite of damage. It

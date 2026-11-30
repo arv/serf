@@ -13,8 +13,8 @@ import * as UnitTaskKind from './unitTaskKindEnum.ts';
 import {createWorld, spawnUnit, type World} from './world.ts';
 
 /**
- * Micro — focus fire and pulling the wounded out — as a capability only
- * `hard` is granted (Difficulty.micro).
+ * Micro — archers' focus fire — as a capability only `hard` is granted
+ * (Difficulty.micro).
  *
  * The order that names a target is new surface, and the sim re-checks
  * every command whether it came from a click, a brain or a socket, so the
@@ -179,16 +179,9 @@ describe('micro as a tier capability', () => {
   /** Play a seat's brain over a joined fight and collect what it orders. */
   const ordersOver = (
     difficulty: (typeof DifficultyId)[keyof typeof DifficultyId] | undefined,
-    hurt: boolean,
   ): number[] => {
-    const {world, mine} = skirmish(difficulty);
+    const {world} = skirmish(difficulty);
     const seats = new AiSeats(world);
-    if (hurt) {
-      // One man on his last legs, the rest hale — the shape withdrawWounded
-      // exists for, and never more than half the line.
-      const u = world.units.get(mine[0]!)!;
-      u.hp = Math.ceil(UNIT_DEFS[u.kind].hp * 0.2);
-    }
     const kinds: number[] = [];
     for (let t = 0; t < 200; t++) {
       const cmds = seats.decide(world);
@@ -199,18 +192,16 @@ describe('micro as a tier capability', () => {
   };
 
   it('only hard gives a focus order', () => {
-    expect(ordersOver(DifficultyId.hard, false)).toContain(
-      CommandKind.focusTarget,
-    );
+    expect(ordersOver(DifficultyId.hard)).toContain(CommandKind.focusTarget);
     // Normal and easy run the pre-micro brain exactly: no such order exists
     // for them, at any point in the fight.
-    expect(ordersOver(DifficultyId.normal, false)).not.toContain(
+    expect(ordersOver(DifficultyId.normal)).not.toContain(
       CommandKind.focusTarget,
     );
-    expect(ordersOver(DifficultyId.easy, false)).not.toContain(
+    expect(ordersOver(DifficultyId.easy)).not.toContain(
       CommandKind.focusTarget,
     );
-    expect(ordersOver(undefined, false)).not.toContain(CommandKind.focusTarget);
+    expect(ordersOver(undefined)).not.toContain(CommandKind.focusTarget);
   });
 
   it('never orders a step for a focus, and never focuses melee', () => {

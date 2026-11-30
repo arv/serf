@@ -243,6 +243,102 @@ campaign map against the bandits, and it still takes 29 of 64 — weakened,
 not broken. A tier that could not win a map at all would score beautifully
 in the duel and be no fun to meet.
 
+### What moved hard against normal at last (2026-11-29)
+
+By this build the edge above had gone. The 24-seed sweeps, five
+playbooks, both seatings:
+
+```
+                 range 101                      range 1000
+hard   v normal  120/229  52.4%  [45.9, 58.8]   128/232  55.2%  [48.7, 61.4]
+
+pooled  248/461  53.8%  [49.2, 58.3]  no result
+        valleys: 45 swept, 146 decided themselves, 31 lost
+```
+
+The tiers.test.ts notes had been saying the same in twelve-seed pieces
+since the field took up the seasons. Two changes, both capabilities and
+neither a knob, took it to:
+
+```
+                 range 101                      range 1000
+hard   v normal  164/232  70.7%  [64.5, 76.2]   149/231  64.5%  [58.1, 70.4]
+
+pooled  313/463  67.6%  [63.2, 71.7]  WINS
+        valleys: 91 swept, 118 decided themselves, 15 lost
+
+steward   68/96  70.8%  [61.1, 79.0]
+warlord   59/96  61.5%  [51.5, 70.6]
+abbot     51/80  63.8%  [52.8, 73.4]
+fletcher  75/95  78.9%  [69.7, 85.9]
+mason     60/96  62.5%  [52.5, 71.5]
+```
+
+Paired against the same seeds on main, 88 duels changed hands toward
+hard and 23 away. Every playbook's interval clears 50, which none but
+the fletcher's did before.
+
+**How it was found.** Not by sweeping knobs. The lost valleys were played
+out tick by tick (army sizes, where each side's men died, who marched
+when), and they had one shape: **whoever marched first lost.** The column
+died in the other seat's yard, the defender walked out after the
+survivors, and took the castle. Hard marches sooner by design, so it paid
+that more often.
+
+**The yard (`clearYard`, Difficulty.clearsYard).** The march was an
+assault on the storehouse, and an assault does what it says: a man sent
+at a building swings at the building, and turns on a defender only when
+one physically blocks him (combat.ts `fightTheWall`). So the column stood
+at the wall under the garrison's arrows, and its archers spent their bows
+on masonry. A hard seat now attack-moves to the doorstep the garrison
+stands on, and each beat after that reads the yard with its own eyes:
+anyone who can fight standing in it turns the men off the wall and onto
+him; nobody there turns the men in the yard onto the storehouse.
+
+**The withdrawal (`withdrawWounded`, retired).** Micro rode one flag with
+two verbs, and defs/difficulty.ts recorded that they had only ever been
+measured together. Measured apart, pulling a man below a third of his
+health a step out of the line was a cost: nothing heals, and a seven-tile
+step leaves him inside the six-to-eight-tile acquire radius of whoever he
+was fighting, so he re-acquired, walked back in, and was pulled again.
+
+**Each half against the other's absence**, same seeds:
+
+| arm | hard v normal, pooled | paired against the arm above it |
+| --- | --- | --- |
+| main | 248/461, 53.8% | — |
+| withdrawal off | 286/461, 62.0% [57.5, 66.4] | +31 / −11 and +34 / −16 |
+| withdrawal off, yard on | 313/463, 67.6% [63.2, 71.7] | +32 / −8 and +13 / −10 |
+
+The yard was measured first with the withdrawal still in place, and at
+the first cut's threshold (below) it took main to 269/459, 58.6%
+[54.0, 63.0] on its own (paired against main, 41 to 20). So the two add up roughly as their parts. The withdrawal is the
+larger half and is established on both ranges. The yard is established
+pooled (45 to 18 with the withdrawal gone) and on range 101; on range
+1000 it leans the same way and is not a result on its own. Focus fire, the half
+of micro that stayed, was then measured alone for the first time:
+switching it off changes 13 of 480 duels, 10 of them against hard. No
+cost, and a lean toward a small gain, which is all its legibility owes.
+
+**Recorded so nobody re-runs them:**
+
+- **The yard held on `minSighting` defenders** rather than one, because
+  of a single base race where a lone rival spearman drew the whole column
+  while the rival's raid burned the other wall. On two configurations and
+  both ranges each time, one defender read better (paired 26 to 16, then
+  22 to 15). One duel is an anecdote; this file says so on every page, and
+  it still caught the person writing this.
+- **A counterpunch** (march at once, cooldown or not, after watching a
+  rival's force die at the gate) was a null: four flips in 210 paired
+  duels on range 101, so it was stopped there.
+
+Nothing was given back further down the deck. On the shipped code, same
+two ranges: hard against easy reads 467/474, 98.5% [97.0, 99.3], with
+**zero valleys lost in 240 pairs** (227 swept, 7 decided themselves);
+normal against easy, which neither change touches, reads 422/454, 93.0%
+[90.2, 95.0], one valley lost (the fletcher's). The deck is ordered on
+the raw rate and on the tally.
+
 The ordering is also pinned in the suite (`tools/aiLab/tiers.test.ts`), on a
 small fixed seed set, so a change that inverts it fails CI rather than
 waiting for someone to re-run a sweep. That test is a *regression pin*, not

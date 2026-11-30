@@ -11,6 +11,7 @@ import {
 } from './buildingPaint';
 import {GROUND_ANCHOR, GROUND_FIT, type GroundFitMode} from './groundFit';
 import {lantern} from './palette';
+import {CROP_SHOOTS, CROP_WHEAT} from './procBuildings';
 
 /**
  * The village, in feudal Japan: every building in the game, modelled here.
@@ -2802,18 +2803,27 @@ const MOW_TURN_X = 0.38;
 const PAD_TOP = 0.02;
 
 /** One transplanted clump: a fan of blades with heavy ears nodding over. */
-function riceClump(k: Kit, x: number, z: number, n: number): void {
+/** A tuft of rice: ripe, with its heavy ears, or the young green one that
+ * stands inside it, a size smaller all round. */
+function riceClump(
+  k: Kit,
+  x: number,
+  z: number,
+  n: number,
+  young = false,
+): void {
+  const size = young ? 0.78 : 1;
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2 + hash2(n, 3) * 6;
-    const reach = 0.022 + hash2(n, i + 7) * 0.016;
-    const h = 0.065 + hash2(n, i + 13) * 0.03;
+    const reach = (0.022 + hash2(n, i + 7) * 0.016) * size;
+    const h = (0.065 + hash2(n, i + 13) * 0.03) * size;
     const tip: Vec3 = [
       x + Math.cos(a) * reach,
       PAD_TOP + h,
       z + Math.sin(a) * reach,
     ];
     k.beam([x, PAD_TOP, z], tip, 0.009, C.rice);
-    if (i % 2 === 0) {
+    if (i % 2 === 0 && !young) {
       k.beam(
         tip,
         [
@@ -2851,14 +2861,15 @@ function ricePaddy(k: Kit): void {
     const count = Math.round((x1 - x0) / 0.082);
     for (let i = 0; i <= count; i++) {
       const n = Math.round((z + 1) * 100) * 31 + i;
-      riceClump(
-        k,
+      tufts.push([
         x0 + ((x1 - x0) * i) / count,
         z + (hash2(n, 37) - 0.5) * 0.02,
         n,
-      );
+      ]);
     }
   };
+  /** Where each tuft of rice stands, and the number it is drawn from. */
+  const tufts: [number, number, number][] = [];
   for (const z of ROWS_FRONT) bed(-0.33, 0.33, z);
   for (const z of ROWS_BACK) bed(-0.03, 0.33, z);
   // The bunds: raised earth between the beds, grassed along the top.
@@ -2875,6 +2886,19 @@ function ricePaddy(k: Kit): void {
   }
   const plot = k.flush();
   if (plot) plot.userData[GROUND_FIT] = 'drape';
+  // The crop, apart from the plot so that the seasons can sink it into the
+  // water and bring it up again (buildingSync#cropFrame).
+  for (const [name, young] of [
+    [CROP_WHEAT, false],
+    [CROP_SHOOTS, true],
+  ] as const) {
+    for (const [x, z, n] of tufts) riceClump(k, x, z, n, young);
+    const crop = k.flush(name)!;
+    crop.userData[GROUND_FIT] = 'drape';
+    crop.geometry.computeBoundingBox();
+    // How far down is gone: to the top of its tallest blade.
+    crop.userData.rise = crop.geometry.boundingBox!.max.y;
+  }
 
   // The field hut.
   hall(k, {

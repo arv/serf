@@ -85,6 +85,11 @@ export const lantern = 0xffb23c;
 export const skyLight = 0xbfcdea;
 /** Green bounce light. */
 export const groundBounce = 0x75704a;
+/** How strong the sky's light is, and the summer sun with its warm color.
+ * The renderer lights the scene with these and the seasons return to them. */
+export const skyStrength = 1.25;
+export const sunLight = 0xffe6bd;
+export const sunStrength = 2.95;
 export const background = 0x1b1d24;
 /** Distant pale haze. */
 export const fog = 0x9aa6a4;
@@ -121,4 +126,6 @@ export const goodColors: Record<GoodId, number> = {
   [GoodId.hammer]: 0x9a8d80,
   [GoodId.cauldron]: 0xb0763f,
   [GoodId.rod]: 0xa08a5f,
+  [GoodId.sled]: 0x8a6238,
+  [GoodId.wheelbarrow]: 0x9c7445,
 };

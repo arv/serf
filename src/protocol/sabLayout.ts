@@ -16,6 +16,7 @@ export const PUBLISH_INTERVAL_MS = 50;
 // Header (Int32 indices)
 const H_PUBLISH_SEQ = 0; // total publishes so far; slot = seq % SLOT_COUNT
 const H_SLOT_SEQ0 = 1; // per-slot seqlock words [1..4]
+const H_TICK = 5; // the sim tick as of the latest publish
 const HEADER_INTS = 8;
 
 // Per-slot layout, in bytes, after the header.
@@ -49,7 +50,9 @@ export const ACTION = {idle: 0, work: 1, fight: 2, dead: 3, hold: 4} as const;
  * redactPlayers), and the whole point of the mark is knowing whether the
  * men marching on you have been drinking.
  */
-export const BUFF = {festival: 1} as const;
+/** festival: the owner's festival is on. sled, barrow: a serf with that
+ * cart in hand. */
+export const BUFF = {festival: 1, sled: 2, barrow: 4} as const;
 
 /** Which kind of work — picks the tool animation (chop vs pickaxe vs...). */
 export const WORK = {
@@ -62,6 +65,8 @@ export const WORK = {
   draw: 6,
   fish: 7,
   mow: 8,
+  /** The farmer in the fall, broadcasting seed down his lanes. */
+  sow: 9,
 } as const;
 
 /** A worker's workplace flavor — picks a profession body (farmer's straw hat...). */
@@ -121,12 +126,15 @@ export interface UnitSnapshot {
   hpPct: number;
   /**
    * The unit's own full health in hitpoints, so a reader can turn `hpPct`
-   * back into the absolute pair a card prints ("104/120"). Saturated at 255
-   * by the producer (see above), which is well clear of the 120 a soldier
+   * back into the absolute pair a card prints ("164/180"). Saturated at 255
+   * by the producer (see above), which is well clear of the 180 a soldier
    * musters at today — a modifier that ever carried a man past a byte would
    * read as capped there, never as wrapped.
    */
   maxHp: number;
+  /** What is carried and how many: a good's carry code in the low six
+   * bits (0 for empty hands), and one less than the count in the top two.
+   * Read it with `carryGood` and `carryLoad`. */
   carrying: number;
   /** ACTION.idle / work / fight / dead — animation intent. */
   action: number;
@@ -171,8 +179,9 @@ export class SabWriter {
     for (let s = 0; s < SLOT_COUNT; s++) this.#slots.push(slotViews(buffer, s));
   }
 
-  /** Publish the current unit state as the next slot. */
-  publish(units: Iterable<UnitSnapshot>): void {
+  /** Publish the current unit state as the next slot, and the sim tick
+   * it is the state of. */
+  publish(units: Iterable<UnitSnapshot>, tick: number): void {
     const seq = Atomics.load(this.#header, H_PUBLISH_SEQ) + 1;
     const slotIdx = seq % SLOT_COUNT;
     const slot = this.#slots[slotIdx]!;
@@ -201,6 +210,7 @@ export class SabWriter {
     }
     slot.count[0] = n;
     Atomics.add(this.#header, lock, 1); // even: stable
+    Atomics.store(this.#header, H_TICK, tick);
     Atomics.store(this.#header, H_PUBLISH_SEQ, seq);
   }
 }
@@ -237,6 +247,17 @@ export class SabReader {
   readonly latest = emptyCopy();
   /** performance.now() when `latest` was first observed. */
   latestObservedAt = 0;
+
+  /**
+   * The sim tick as of the worker's latest publish, read live: twenty
+   * times a second while the sim runs, and still while it does not. The
+   * freshest word of the sim's clock the main thread has — the structural
+   * frames that carry the tick too are not posted at all when a village
+   * has no news, which at the start of a match can be a long while.
+   */
+  get tick(): number {
+    return Atomics.load(this.#header, H_TICK);
+  }
 
   constructor(buffer: SharedArrayBuffer | ArrayBuffer) {
     this.#header = new Int32Array(buffer, 0, HEADER_INTS);
@@ -308,4 +329,19 @@ export class SabReader {
     }
     return false;
   }
+}
+
+/** The carry code of the good in a `carrying` byte; 0 is empty hands. */
+export function carryGood(carrying: number): number {
+  return carrying & 0x3f;
+}
+
+/** How many of it: 0 for empty hands, 1 in his arms, more on a cart. */
+export function carryLoad(carrying: number): number {
+  return carryGood(carrying) === 0 ? 0 : (carrying >> 6) + 1;
+}
+
+/** Pack a carry code and a count (1 to 4) into one `carrying` byte. */
+export function packCarry(code: number, count: number): number {
+  return code === 0 ? 0 : code | ((Math.min(Math.max(count, 1), 4) - 1) << 6);
 }

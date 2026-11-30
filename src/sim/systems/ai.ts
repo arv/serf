@@ -1,6 +1,6 @@
 import type {Enum} from '../../shared/enum.ts';
 import {inBounds, tileCount, tileIdx, tileX, tileY} from '../../shared/grid.ts';
-import {clamp, exactDist} from '../../shared/math.ts';
+import {exactDist} from '../../shared/math.ts';
 import * as BuildingState from '../buildingStateEnum.ts';
 import {
   addGarrison,
@@ -64,7 +64,7 @@ import {
   type TileResourceKind,
 } from '../map.ts';
 import * as MatchState from '../matchStateEnum.ts';
-import {findPath, nearestWalkable, tileStepCost} from '../path.ts';
+import {findPath, nearestWalkable, shut, tileStepCost} from '../path.ts';
 import {hasRoomToHire, plannedPopCapOf, populationOf} from '../population.ts';
 import * as RulePhase from '../rulePhaseEnum.ts';
 import {
@@ -74,7 +74,7 @@ import {
 } from '../siting.ts';
 import * as Terrain from '../terrainEnum.ts';
 import * as TileResource from '../tileResourceEnum.ts';
-import {canTakeUpArms, fightOf, type Unit} from '../units.ts';
+import {canTakeUpArms, cargoOf, fightOf, type Unit} from '../units.ts';
 import * as UnitTaskKind from '../unitTaskKindEnum.ts';
 import {SeatVision} from '../visibility.ts';
 import * as WarBehaviorIdNs from '../warBehaviorIdEnum.ts';
@@ -563,10 +563,10 @@ export const WAR_BEHAVIOR_KEYS: Readonly<Record<WarBehaviorId, string>> = {
   [WarBehaviorIdNs.scoutFlees]: 'scoutFlees',
   [WarBehaviorIdNs.heraldMarch]: 'heraldMarch',
   [WarBehaviorIdNs.focusFire]: 'focusFire',
-  [WarBehaviorIdNs.withdrawWounded]: 'withdrawWounded',
   [WarBehaviorIdNs.wipedMarch]: 'wipedMarch',
   [WarBehaviorIdNs.flankMarch]: 'flankMarch',
   [WarBehaviorIdNs.lastStand]: 'lastStand',
+  [WarBehaviorIdNs.clearYard]: 'clearYard',
 };
 
 export const ALL_WAR_BEHAVIORS: readonly WarBehaviorId[] = [
@@ -577,10 +577,10 @@ export const ALL_WAR_BEHAVIORS: readonly WarBehaviorId[] = [
   WarBehaviorIdNs.scoutFlees,
   WarBehaviorIdNs.heraldMarch,
   WarBehaviorIdNs.focusFire,
-  WarBehaviorIdNs.withdrawWounded,
   WarBehaviorIdNs.wipedMarch,
   WarBehaviorIdNs.flankMarch,
   WarBehaviorIdNs.lastStand,
+  WarBehaviorIdNs.clearYard,
 ];
 
 const WAR_BEHAVIOR_BY_KEY = new Map<string, WarBehaviorId>(
@@ -618,25 +618,8 @@ export const AI_WAR = {
   /** How long a raid stays worth avenging: the grudge names the rival
    * whose force reached our yard most recently inside this window. */
   grudgeFor: 6_000,
-  /**
-   * Micro (Difficulty.micro), such as a brain can do it here. There is
-   * exactly one order that names a target and one that moves people, so
-   * this is focus fire and pulling the wounded out — no more.
-   *
-   * A soldier below this share of his kind's health is pulled out of the
-   * line. Not lower: damage is flat, so he was worth his whole output
-   * until the blow that would have killed him, and pulling him early
-   * spends real damage to save him. Not higher either — combat power goes
-   * roughly with the square of the headcount, so thinning the line is
-   * paid for immediately and the man is only worth something later.
-   */
-  woundedBelow: 0.34,
-  /** How far back a pulled soldier steps. Far enough to leave the
-   * acquire radius that would drag him back in, no further: he is meant to
-   * rejoin the next fight, not walk home. */
-  withdrawStep: 7,
-  /** Bows that must bear on the same man before focus fire is worth an
-   * order. Two already both hit whatever is nearest; the gain starts where
+  /** Micro (Difficulty.micro): bows that must bear on the same man before
+   * focus fire is worth an order. Two already both hit whatever is nearest; the gain starts where
    * the volley would otherwise be spread. */
   focusMin: 3,
   /**
@@ -923,17 +906,20 @@ export class AiBrain {
   readonly #minSighting: number;
   readonly #stanceEval: number;
   readonly #stanceDwell: number;
-  /** Whether this seat micros its soldiers (Difficulty.micro). Gates the
-   * two war behaviours that need it, on top of the lab's own `--war`
-   * ablation, so a tier without micro runs the pre-micro brain exactly. */
+  /** Whether this seat micros its soldiers (Difficulty.micro). Gates
+   * `focusFire` on top of the lab's own `--war` ablation, so a tier
+   * without micro runs the pre-micro brain exactly. */
   readonly #micro: boolean;
   /** Whether this seat learns from a march that was wiped out
    * (Difficulty.remembersWipes, off on easy): gates `wipedMarch` the way
-   * `#micro` gates the two micro verbs. */
+   * `#micro` gates focus fire. */
   readonly #remembersWipes: boolean;
   /** Whether this seat marches around the towers it knows of
    * (Difficulty.flanksTowers): gates `flankMarch` the same way. */
   readonly #flanksTowers: boolean;
+  /** Whether this seat fights a castle's yard before it razes the
+   * storehouse (Difficulty.clearsYard): gates `clearYard` the same way. */
+  readonly #clearsYard: boolean;
   #lastAttackTick = 0;
   #lastRallyTick = 0;
   #attacking = false;
@@ -1054,6 +1040,9 @@ export class AiBrain {
    * the army is walking straight at its target (`flankMarch`). */
   #marchLeg = -1;
   #flanked = 0;
+  /** Beats on which a storming column was turned off the storehouse to
+   * fight the men who came to hold the yard (`clearYard`). */
+  #yardFights = 0;
   /** War fingerprints, for warReport(): when the first all-in march left,
    * and how often each behavior actually spoke. A behavior that never
    * fires and one that fires without paying print the same win rate, and
@@ -1065,11 +1054,9 @@ export class AiBrain {
   #outpostDefenses = 0;
   #marchRetreats = 0;
   #scoutFled = 0;
-  /** Micro's fingerprints: men pulled out of a line, and focus orders
-   * given. Same reason every other verb keeps a counter — a behavior that
-   * never fires and one that fires without paying read identically in a
-   * win rate. */
-  #withdrawn = 0;
+  /** Micro's fingerprint: focus orders given. Same reason every other
+   * verb keeps a counter — a behavior that never fires and one that fires
+   * without paying read identically in a win rate. */
   #focused = 0;
   #heralds = 0;
   /**
@@ -1208,6 +1195,7 @@ export class AiBrain {
     this.#micro = difficultyOf(difficulty).micro;
     this.#remembersWipes = difficultyOf(difficulty).remembersWipes;
     this.#flanksTowers = difficultyOf(difficulty).flanksTowers;
+    this.#clearsYard = difficultyOf(difficulty).clearsYard;
     this.#stanceEval = scaleStanceClock(AI_STANCE.evalPeriod, difficulty);
     this.#stanceDwell = scaleStanceClock(AI_STANCE.dwell, difficulty);
     this.#vision = new SeatVision(mapSize);
@@ -1287,11 +1275,11 @@ export class AiBrain {
     scoutFled: number;
     heralds: number;
     stanceSwitches: number;
-    withdrawn: number;
     focused: number;
     wipes: number;
     flanked: number;
     lastStands: number;
+    yardFights: number;
   } {
     return {
       firstMarchTick: this.#firstMarchTick,
@@ -1303,11 +1291,11 @@ export class AiBrain {
       scoutFled: this.#scoutFled,
       heralds: this.#heralds,
       stanceSwitches: this.#stanceSwitches,
-      withdrawn: this.#withdrawn,
       focused: this.#focused,
       wipes: this.#wipes,
       flanked: this.#flanked,
       lastStands: this.#lastStands,
+      yardFights: this.#yardFights,
     };
   }
 
@@ -1747,7 +1735,7 @@ export class AiBrain {
       if (u.kind === UnitTypeId.serf) serfCount++;
       else if (UNIT_DEFS[u.kind].combat) soldierCount++;
       if (u.carrying !== undefined) {
-        carried[u.carrying] = (carried[u.carrying] ?? 0) + 1;
+        carried[u.carrying] = (carried[u.carrying] ?? 0) + cargoOf(u);
       }
     }
     const researchPending = s.researchOrder.some(
@@ -2077,15 +2065,15 @@ export class AiBrain {
       return commands;
     }
     this.#followMarch(world, army, commands);
+    this.#clearYard(world, army, commands);
     this.#defendOutposts(world, mine, army, commands, baseX, baseY, spokenFor);
     // The last of the answers and the only one that spends people who are
     // not soldiers. After every verb that could still order an army,
     // because it only speaks when there is no army left to order.
     this.#lastStand(world, mine, commands, baseX, baseY);
     // Micro, last of the reactive verbs and only where the tier grants it:
-    // both read the fight as it stands, so they want every earlier verb's
+    // it reads the fight as it stands, so it wants every earlier verb's
     // orders already on the board.
-    this.#withdrawWounded(world, army, commands, baseX, baseY, spokenFor);
     this.#focusFire(world, army, commands, spokenFor);
     const rallyReady = world.tick - this.#lastRallyTick > s.rallyCooldown;
     const idleFor = world.tick - this.#lastAttackTick;
@@ -3276,80 +3264,6 @@ export class AiBrain {
   }
 
   /**
-   * A raided outpost calls its defenders. The homeGuard already answers
-   * for the castle; this is for the buildings past its reach — the gold
-   * mine in the middle of the map most of all — which used to burn while
-   * the army stood in the yard watching. One call per emergency
-   * (AI_WAR.outpostCooldown), never during a march, and never the last
-   * men at home.
-   */
-  /**
-   * Pull the wounded out of the line — the cheaper half of micro, and the
-   * half this sim pays best for.
-   *
-   * `strikeUnit` reads the attacker's PRINTED damage and never his
-   * remaining health, and nothing heals a soldier. So a man at a sliver
-   * was contributing everything a fresh man contributes right up to the
-   * blow that ends him, and a man pulled out keeps that for the next
-   * fight. What it costs is the line he leaves, immediately — which is why
-   * the threshold sits low (AI_WAR.woundedBelow) and why this is measured
-   * rather than assumed.
-   *
-   * A plain move order is the disengage: combatSystem drops the target of
-   * anything on one before it looks at targets at all.
-   */
-  #withdrawWounded(
-    world: World,
-    army: Unit[],
-    commands: SimCommand[],
-    baseX: number,
-    baseY: number,
-    spokenFor: Set<EntityId>,
-  ): void {
-    if (!this.#micro || !this.#warOn(WarBehaviorIdNs.withdrawWounded)) return;
-    const hurt: EntityId[] = [];
-    for (const u of army) {
-      if (spokenFor.has(u.id)) continue;
-      // Only men actually in a fight: a unit with no target is not losing
-      // blood this beat, and ordering it about would only break whatever
-      // the rest of the brain had planned for it.
-      if (u.targetId === undefined) continue;
-      if (u.hp >= UNIT_DEFS[u.kind].hp * AI_WAR.woundedBelow) continue;
-      hurt.push(u.id);
-    }
-    if (hurt.length === 0) return;
-    // Never the whole line: a squad that all steps back at once has not
-    // withdrawn its wounded, it has fled, and the fight it leaves is one
-    // the survivors were still winning.
-    if (hurt.length * 2 > army.length) return;
-    for (const id of hurt) spokenFor.add(id);
-    // One step toward home, not home itself. The step is what leaves the
-    // acquire radius; the walk home would take him out of the war.
-    const first = world.units.get(hurt[0]!);
-    if (!first) return;
-    const dx = baseX - first.x;
-    const dy = baseY - first.y;
-    const len = Math.max(1, exactDist(dx, dy));
-    commands.push({
-      kind: CommandKind.moveUnits,
-      unitIds: hurt,
-      // Clamped: a step back from a fight near an edge would otherwise
-      // name ground the map does not have.
-      x: clamp(
-        Math.round(first.x + (dx / len) * AI_WAR.withdrawStep),
-        0,
-        world.map.size - 1,
-      ),
-      y: clamp(
-        Math.round(first.y + (dy / len) * AI_WAR.withdrawStep),
-        0,
-        world.map.size - 1,
-      ),
-    });
-    this.#withdrawn += hurt.length;
-  }
-
-  /**
    * Focus fire — archers only, on the enemy nearest to dying that they can
    * already hit, and never a step taken for it.
    *
@@ -3433,6 +3347,14 @@ export class AiBrain {
     this.#focused++;
   }
 
+  /**
+   * A raided outpost calls its defenders. The homeGuard already answers
+   * for the castle; this is for the buildings past its reach — the gold
+   * mine in the middle of the map most of all — which used to burn while
+   * the army stood in the yard watching. One call per emergency
+   * (AI_WAR.outpostCooldown), never during a march, and never the last
+   * men at home.
+   */
   #defendOutposts(
     world: World,
     mine: readonly Building[],
@@ -3679,9 +3601,149 @@ export class AiBrain {
       return;
     }
     this.#marchLeg = -1;
+    this.#marchStraight(world, army, target, commands);
+  }
+
+  /**
+   * The last leg, straight at the target: an assault on the storehouse —
+   * or, for a seat that clears the yard first (`clearYard`), an
+   * attack-move to the doorstep its garrison stands on, with the raze
+   * left to `#clearYard` once nobody holds that ground.
+   */
+  #marchStraight(
+    world: World,
+    army: Unit[],
+    target: Building,
+    commands: SimCommand[],
+  ): void {
+    if (this.#clearing(target)) {
+      commands.push(this.#toTheYard(world, army, target));
+      return;
+    }
     commands.push({
       kind: CommandKind.moveUnits,
       unitIds: army.map(u => u.id),
+      x: target.x + 1,
+      y: target.y + 1,
+    });
+  }
+
+  /**
+   * Is this a march that clears the yard before it razes the storehouse
+   * (`clearYard`, Difficulty.clearsYard)?
+   *
+   * The march used to be an assault on the storehouse and nothing else,
+   * and an assault is a promise the sim keeps to the letter: a man sent at
+   * a building swings at the building, and turns on a defender only when
+   * one is physically standing in his way (combat.ts fightTheWall) —
+   * retaliation hands a target only to a man who has none. So the column
+   * walked in through the garrison's arrows and stood at the wall taking
+   * them, and the archers in it spent their bows on masonry while the
+   * archers on the other side spent theirs on the men. Defending was worth
+   * far more than marching for exactly that reason: across a valley of
+   * equal seats the side that marched first lost, and the side that held
+   * its yard walked out after the survivors and won.
+   *
+   * A player does not attack that way; he attack-moves in, kills whoever
+   * stands in the yard, and then burns the building. That is all this is,
+   * and it uses nothing a player does not have — the attack-move order,
+   * and the seat's own eyes on the yard (`#yardHeld`).
+   *
+   * Rival castles only. A bandit camp's guards hold their post
+   * (combat.ts GUARD_LEASH) and the assault already fights through them
+   * on the wall rule, and no tier measurement watches a camp.
+   */
+  #clearing(target: Building): boolean {
+    return (
+      this.#clearsYard &&
+      this.#warOn(WarBehaviorIdNs.clearYard) &&
+      isPlayerOwner(target.owner)
+    );
+  }
+
+  /** An attack-move to the doorstep the target's garrison stands on. */
+  #toTheYard(
+    world: World,
+    units: readonly Unit[],
+    target: Building,
+  ): SimCommand {
+    const size = world.map.size;
+    const door = doorstepOf(size, target);
+    return {
+      kind: CommandKind.moveUnits,
+      unitIds: units.map(u => u.id),
+      attack: true,
+      x: tileX(door, size),
+      y: tileY(door, size),
+    };
+  }
+
+  /**
+   * Does anybody hold the target's yard — a fighter of anyone's but ours,
+   * standing within DEFENDER_RADIUS of it where this seat can see him?
+   *
+   * One man is enough. A first cut waited for `minSighting` of them, the
+   * seat's own line between an army and an anecdote, on the strength of a
+   * single base race: both columns at each other's storehouse, one rival
+   * spearman left at home, and the whole column turned on him while the
+   * rival's raid burned the other wall. The sweeps disagreed. On two
+   * configurations, and on both seed ranges each time, one man holding
+   * the yard read better (paired 26 duels to 16, then 22 to 15). Why was
+   * not measured; the plain reading is that a lone man in the yard is
+   * still killing raiders who will not swing back.
+   *
+   * `fightOf`, not `combat`, for the reason the last stand gives it: a
+   * village sent in under an attack order is somebody holding the yard.
+   */
+  #yardHeld(world: World, target: Building): boolean {
+    const cx = target.x + target.w / 2;
+    const cy = target.y + target.h / 2;
+    for (const u of world.units.values()) {
+      if (u.dead || u.owner === this.playerId) continue;
+      if (fightOf(u) === undefined) continue;
+      if (Math.abs(u.x - cx) + Math.abs(u.y - cy) > DEFENDER_RADIUS) continue;
+      if (this.#vision.canSee(u.x, u.y)) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Each beat of a march that clears the yard, once it is past its last
+   * flanking leg: while somebody holds the yard, men swinging at the
+   * storehouse are turned on them; once nobody does, the men in the yard
+   * are turned on the storehouse.
+   *
+   * Only those whose orders disagree with the yard are re-ordered — a
+   * fresh order on a man already doing the right thing re-plans his walk
+   * and drops his swing. Men still walking in are left to the attack-move: an
+   * assault ordered from across the valley is the walk under the arrows
+   * this verb exists to stop.
+   */
+  #clearYard(world: World, army: Unit[], commands: SimCommand[]): void {
+    if (!this.#attacking || this.#marchLeg >= 0) return;
+    const target = world.buildings.get(this.#marchTargetId);
+    if (!target || target.dead || !this.#clearing(target)) return;
+    const onMarch = new Set(this.#marchParty);
+    const column = army.filter(u => onMarch.has(u.id));
+    if (column.length === 0) return;
+    if (this.#yardHeld(world, target)) {
+      const walling = column.filter(u => u.task.t === UnitTaskKind.raid);
+      if (walling.length === 0) return;
+      commands.push(this.#toTheYard(world, walling, target));
+      this.#yardFights++;
+      return;
+    }
+    const cx = target.x + target.w / 2;
+    const cy = target.y + target.h / 2;
+    const free = column.filter(
+      u =>
+        !(u.task.t === UnitTaskKind.raid && u.task.buildingId === target.id) &&
+        Math.abs(u.x - cx) + Math.abs(u.y - cy) <= DEFENDER_RADIUS,
+    );
+    if (free.length === 0) return;
+    commands.push({
+      kind: CommandKind.moveUnits,
+      unitIds: free.map(u => u.id),
       x: target.x + 1,
       y: target.y + 1,
     });
@@ -3734,12 +3796,7 @@ export class AiBrain {
       return;
     }
     this.#marchLeg = -1;
-    commands.push({
-      kind: CommandKind.moveUnits,
-      unitIds: column.map(u => u.id),
-      x: target.x + 1,
-      y: target.y + 1,
-    });
+    this.#marchStraight(world, column, target, commands);
   }
 
   /**
@@ -4304,12 +4361,14 @@ export function cheapestRoad(
         const ny = y + dy;
         if (!inBounds(nx, ny, size)) continue;
         const n = tileIdx(nx, ny, size);
-        if (map.blocked[n]) continue;
+        // The pathfinder's own test, ice and all: a road weighed here has
+        // to be one the march can take, and in winter that is the lake.
+        if (shut(map, n)) continue;
         if (
           dx !== 0 &&
           dy !== 0 &&
-          (map.blocked[tileIdx(x + dx, y, size)] ||
-            map.blocked[tileIdx(x, y + dy, size)])
+          (shut(map, tileIdx(x + dx, y, size)) ||
+            shut(map, tileIdx(x, y + dy, size)))
         )
           continue;
         const stepLen = dx !== 0 && dy !== 0 ? Math.SQRT2 : 1;

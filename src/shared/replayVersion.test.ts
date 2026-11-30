@@ -850,11 +850,52 @@ import {REPLAY_VERSION} from './replayVersion';
 // used to refuse now takes the building, so a command an old log had
 // dropped is executed, and the tailings a worked-out gold seam left behind
 // are gone with the one rule that read them (replayVersion.ts at length).
-// Still 76 for the feudal Japan retheme: the names, descriptions and
+// Still 77 for the monument saying so: the first load into a monument site
+// raises an event (systems/logistics.ts) and a match a monument decides
+// records where it stood (MatchOutcome.monument, systems/victory.ts). Both
+// are things the sim tells the client and nothing a tick reads back —
+// events are drained by the host and the outcome is only ever tested for
+// its state — so every logged command lands on the same world it did.
+// 78 for half again every unit's hit points: every fight between men
+// resolves on different ticks with different men left standing.
+// 79 for winter on the ground: the snow slows every walk and a serf hauls
+// four to a sled.
+// 80 for wheelbarrows: summer hauls go two to a barrow (replayVersion.ts).
+// Still 80 when hashWorld learned to read the good a man is carrying (it
+// mixed how many and on what cart, never what): a test tool's digest, no
+// tick moves. Still 80, unreleased, when a man at the castle took his cart
+// on the spot and a cart walking home learned to wait out the doorstep and
+// a blocked walk, and a cart at a well stopped folding in buckets it never
+// stood at the windlass for: these ride with 80's carts.
+// 81 for water haulers walking to the well's crank side: every water haul
+// can end on a different tile, a few ticks later (replayVersion.ts).
+// 82 for the field's year: the wheat farm cuts only in the harvest, at a
+// pace that keeps the year's total, and its farmer leaves for the winter.
+// 83 for the scythe wintering in the castle rather than on the farm's
+// rack, and the field asking for it back only with the thaw.
+// 84 for dearer carts: a sled takes three wood at the Smith, a barrow two.
+// Still 84 after the march learned to clear the yard (systems/ai.ts
+// `clearYard`, Difficulty.clearsYard): a hard seat attack-moves to a
+// castle's doorstep and turns on the storehouse only once anybody holding
+// the yard is gone. Brain and tier-table work, which playback never runs —
+// the logged orders re-run as they were given. Both files are under
+// src/sim, so the hash moved anyway.
+// Still 84 after `withdrawWounded` was retired (systems/ai.ts,
+// warBehaviorIdEnum 8): a hard seat no longer steps its wounded out of the
+// line. Brain work again, which playback never runs. Still 84 for the
+// measurements written into defs/difficulty.ts beside it: words only.
+// 85 for a halted post's rack: the tool waiting on an unmanned post goes to
+// the shelf and home when the post is halted (replayVersion.ts).
+// 86 for a halted site's rack: the post tool a site pre-ordered goes the
+// same way, and a site's shelf is read by evacuation, supply and the
+// Smith's census.
+// 87 for a halted site's hammer: it goes back on the shelf and the bill,
+// and a halted site takes no re-homed load.
+// Still 87 for the feudal Japan retheme: the names, descriptions and
 // mission text in sim/defs were reworded, and nothing else. No number, id
 // or table moved, and nothing in a tick reads any of those strings.
-const EXPECTED_VERSION = 76;
-const EXPECTED_HASH = 'f97b63ff3b0f399566c2b13f48d3e576';
+const EXPECTED_VERSION = 87;
+const EXPECTED_HASH = '1a9398bd9136b309c03a879bd0f7d1ef';
 
 /**
  * Everything a replay's playback depends on, as raw source:

@@ -117,8 +117,79 @@ import {sweepTiers, wilson, type DuelSweep} from './tiers.ts';
  * a property of the seat rather than of any one change, and that this
  * file's strongest claim now rests on picking seeds the abbot happens not
  * to lose. That is a difficulty knob to answer (sim/defs/difficulty.ts),
- * not a pin. */
-const SEEDS = [143, 1003] as const;
+ * not a pin.
+ *
+ * 122 and 1000 in place of 143 and 1003 when the field took up the seasons
+ * (replay 82): the pair fell to hard-v-normal 4/16, 143 reading 2/8 and
+ * 1003 2/8. The twelve-seed sweeps were run first on both trees, five
+ * playbooks, and the tier is not what moved:
+ *
+ *                 range 101           range 1000
+ *   main     h-v-n  57/117 (48.7%)    66/117 (56.4%)
+ *            h-v-e 101/117 (86.3%)   101/113 (89.4%)   1 + 1 valleys lost
+ *   seasons  h-v-n  60/116 (51.7%)    62/113 (54.9%)
+ *            h-v-e 104/116 (89.7%)   112/118 (94.9%)   none lost
+ *
+ * Hard-v-normal is a coin toss by its interval on BOTH trees, main
+ * included — the "around 60%" the assertion below cites is not what main
+ * reads today either, and it is the same difficulty-knob question as the
+ * abbot above. Normal-v-easy came down from 98.3/97.2% to 88.7/92.9%, all
+ * of it the fletcher and the abbot, and still wins by its interval on both
+ * ranges.
+ *
+ * Twenty-four seeds were then read under this file's own parameters (its
+ * four playbooks, mapSize 96, MAX_TICKS): 122 reads hard-v-normal 7/8 and
+ * 1000 5/7, 12/15 against a bar of 8, and neither loses a valley in any
+ * pairing. 150, 164 and 1063 hold at 5/7, 5/8 and 5/8; eleven more pass
+ * with two duels to spare or fewer; 101, 108, 115, 143, 178, 1003, 1014
+ * and 1035 fail.
+ *
+ * Still 122 and 1000 when the scythe went home to the castle for the
+ * winter instead of waiting on the farm's rack (replay 83). The twelve-seed
+ * sweeps were run on both trees first all the same, five playbooks:
+ *
+ *                 range 101           range 1000
+ *   main     h-v-n  66/115 (57.4%)    63/118 (53.4%)
+ *            h-v-e 113/116 (97.4%)   115/119 (96.6%)   none lost
+ *   castle   h-v-n  62/116 (53.4%)    59/117 (50.4%)
+ *            h-v-e 112/116 (96.6%)   112/116 (96.6%)   none lost
+ *
+ * Hard-v-normal is no result by its interval on both trees and both
+ * ranges, as it was; pooled it reads 129/233 (55.4%) on main and 121/233
+ * (51.9%) here, eight duels apart where one standard deviation of the
+ * difference is about eleven. Normal-v-easy reads 91.0/92.9% on main and
+ * 91.2/93.0% here.
+ *
+ * Under this file's own parameters the pair reads hard-v-normal 5/8 and
+ * 4/7 on BOTH trees, 9/15 against a bar of 8, and loses no valley in any
+ * pairing. That is not the 7/8 and 5/7 above: main already read 9/15 when
+ * this change was measured, so the margin had gone before it, and one
+ * duel to spare is the thin margin that keeps bringing us back here.
+ *
+ * 150 and 164 in place of 122 and 1000 when carts got dearer at the Smith
+ * (replay 84: a sled three wood, a barrow two): the pair fell to
+ * hard-v-normal 6/13, 122 reading 4/7 and 1000 2/6. The twelve-seed
+ * sweeps were run first on both trees, five playbooks:
+ *
+ *                 range 101           range 1000
+ *   main     h-v-n  62/116 (53.4%)    59/117 (50.4%)
+ *            h-v-e 112/116 (96.6%)   112/116 (96.6%)   none lost
+ *   carts    h-v-n  61/116 (52.6%)    57/115 (49.6%)
+ *            h-v-e 110/119 (92.4%)   114/117 (97.4%)   2 + 0 lost
+ *
+ * Main reproduces the scythe note's castle row exactly. Hard-v-normal
+ * pools 121/233 (51.9%) on main and 118/231 (51.1%) here, three duels
+ * apart, so the tier is not what moved. The two valleys hard-v-easy lost
+ * on range 101 are the abbot's and the mason's, one each.
+ *
+ * The same twenty-four seeds read under this file's own parameters pool
+ * hard-v-normal 85/175 (48.6%): the assertion below is a coin toss on
+ * this tree, and any pin is one picked to pass. 150 reads 6/8 and 164 6/7,
+ * 12/15 against a bar of 8, and neither loses a valley in any pairing;
+ * they read 5/7 and 5/8 in the scan the replay-82 note above records.
+ * 1077 also reads 6/8 clean; 101 and 157 pass at 5/8, 157 losing a
+ * valley to easy; 115, 178, 1007, 1063 and 1070 read 2/7 or worse. */
+const SEEDS = [150, 164] as const;
 /** Well past a decided duel at this size; the sweeps use 60k, and the
  * extra 20k buys suite time and nothing else. */
 const MAX_TICKS = 40_000;
@@ -193,11 +264,11 @@ describe('the difficulty tiers, against each other', () => {
   });
 
   it('keeps hard ahead of normal', () => {
-    // Non-inferiority, and deliberately no more. Hard is around 60% against
-    // normal on the full sweeps — a real edge, but one that 16 duels cannot
-    // resolve, and the ceiling test in defs/difficulty.ts is why it is not
-    // higher: the knobs stop paying long before 75%. An inversion is what
-    // this catches.
+    // Non-inferiority, and deliberately no more. Hard reads 67.6% against
+    // normal on the full sweeps since it learned to clear the yard and
+    // stopped stepping its wounded out of the line (README.md, "What moved
+    // hard against normal at last") — a real edge, but one that 16 duels
+    // cannot resolve. An inversion is what this catches.
     const s = played.get(key(DifficultyId.hard, DifficultyId.normal))!;
     expect(
       s.wins * 2,

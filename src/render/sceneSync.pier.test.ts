@@ -13,13 +13,22 @@ import {tileIdx} from '../shared/grid.ts';
 import {BUILDING_DEFS} from '../sim/defs/buildings.ts';
 import * as BuildingTypeId from '../sim/defs/buildingTypeIdEnum.ts';
 import * as RecipeKind from '../sim/defs/recipeKindEnum.ts';
+import {WATER_LEVEL} from '../sim/map';
 import * as Terrain from '../sim/terrainEnum.ts';
 import {bareWorld, staffBuilding} from '../sim/testUtils.ts';
 import {tickWorld} from '../sim/tick.ts';
 import {placeBuiltBuilding} from '../sim/world.ts';
 import type {PierInfo} from './buildingSync';
+import type {ViewBounds} from './cameraRig';
+import {ROD_LINE_STRETCH} from './characters';
 import type {HeightField} from './heightField';
+import {DRILL_SECONDS, IceHoles} from './iceHoles';
+import {PIER_SPOT_BACK} from './pierFit';
 import type {OccluderBox} from './xrayOutline';
+
+/** The rod tip over his feet in Fishing_Idle (the angler page reads 0.68
+ * to 0.71). Hoisted, as the mock that reads it is. */
+const {ROD_TIP_Y} = vi.hoisted(() => ({ROD_TIP_Y: 0.7}));
 
 /**
  * The fisherman's trip along his deck. It is render-side — the sim parks
@@ -39,14 +48,32 @@ import type {OccluderBox} from './xrayOutline';
  * with no meshes in it would leave the outline pass nothing to hang, so
  * the deck's exemption from it could be deleted with every test here
  * still green.
+ *
+ * And one rod, held still where Fishing_Idle holds it: the tip over the
+ * point iceHoles cuts the hole at (LINE_AHEAD / LINE_RIGHT, with his right
+ * on -x facing +z), at the pack rod's scale, with its float where the
+ * asset hangs it. The real updateRodLine runs on it, so where the
+ * float ends up is what a match would draw.
  */
 vi.mock('./characters', async importOriginal => {
   const real = await importOriginal<typeof import('./characters')>();
+  const {LINE_AHEAD, LINE_RIGHT} = await import('./iceHoles');
   return {
     ...real,
     makeCharacter: () => {
       const group = new THREE.Group();
       group.add(new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.85, 0.3)));
+      const rod = new THREE.Object3D();
+      rod.position.set(-LINE_RIGHT, ROD_TIP_Y, LINE_AHEAD);
+      rod.scale.setScalar(0.36);
+      const line = new THREE.Object3D();
+      line.name = 'fishing_rod_line';
+      const float = new THREE.Object3D();
+      float.name = 'fishing_rod_floater';
+      float.position.y = -1.5714;
+      line.add(float);
+      rod.add(line);
+      group.add(rod);
       return {
         group,
         visual: {
@@ -58,6 +85,7 @@ vi.mock('./characters', async importOriginal => {
           gaitSpeed: 0,
           ranged: false,
           toolKind: 0,
+          rodLine: line,
         },
       };
     },
@@ -99,11 +127,18 @@ function fisherman(action: number = ACTION.work): UnitSnapshot {
   };
 }
 
-/** One parked fisherman, one pier, and a clock that advances in frames. */
-function rig(occluders: OccluderBox[] = []): {
+/** One parked fisherman, one pier, and a clock that advances in frames —
+ * on a lake with `holes` cut in it, and drawn through `bounds`, if given. */
+function rig(
+  occluders: OccluderBox[] = [],
+  holes?: IceHoles,
+  bounds?: ViewBounds,
+): {
   step: (frames: number, action?: number, at?: {x: number; y: number}) => void;
   where: () => {x: number; y: number};
   outlined: () => boolean;
+  /** Where his float is drawn. */
+  float: () => THREE.Vector3;
 } {
   const sab = new SharedArrayBuffer(SAB_BYTES);
   const writer = new SabWriter(sab);
@@ -112,12 +147,13 @@ function rig(occluders: OccluderBox[] = []): {
   const sync = new SceneSync(scene, reader, flat);
   sync.setPiers([PIER]);
   sync.setOccluders(occluders);
+  if (holes) sync.setIceHoles(holes);
   let now = 0;
   // Twice, so the second publish has a predecessor to read "standing
   // still" from.
-  writer.publish([fisherman()]);
+  writer.publish([fisherman()], 0);
   reader.poll(now);
-  writer.publish([fisherman()]);
+  writer.publish([fisherman()], 0);
   reader.poll(now);
   const out = {x: 0, y: 0};
   return {
@@ -129,14 +165,21 @@ function rig(occluders: OccluderBox[] = []): {
           u.x = at.x;
           u.y = at.y;
         }
-        writer.publish([u]);
+        writer.publish([u], 0);
         reader.poll(now);
-        sync.update(now);
+        sync.update(now, -1, undefined, false, bounds);
+        // After the sync, as the match runs it (matchScreen).
+        holes?.update();
       }
     },
     where() {
       sync.positionOfInto(1, now, out);
       return {x: out.x, y: out.y};
+    },
+    float() {
+      return scene
+        .getObjectByName('fishing_rod_floater')!
+        .getWorldPosition(new THREE.Vector3());
     },
     /**
      * Is he wearing his outline? The pass hangs its two extra draws as
@@ -333,5 +376,131 @@ describe('the tick the catch is read from', () => {
       // The last run is cut off by the end of the loop, not by a batch.
       else if (i < runs.length - 1) expect(run.ticks).toBe(batch);
     }
+  });
+});
+
+/** How far under the tip the float hangs on the line's own length: the
+ * asset's depth for it, stretched ROD_LINE_STRETCH, at the rod's scale. */
+const SHORT_DROP = 1.5714 * ROD_LINE_STRETCH * 0.36;
+
+describe('the fisherman on open water', () => {
+  it('fishes with the line at its own length', () => {
+    const r = rig();
+    r.step(240);
+    expect(along(r.where())).toBeCloseTo(1.6, 1); // at his stand
+    expect(r.float().y).toBeCloseTo(PIER.deckY + ROD_TIP_Y - SHORT_DROP, 3);
+  });
+});
+
+/**
+ * Winter. The lake under the deck is frozen, so the line has nothing to go
+ * into until he has bored a hole where it falls (iceHoles.ts). The bed is a
+ * metre under the waterline everywhere, which is lake enough to freeze.
+ */
+describe('the fisherman on a frozen lake', () => {
+  const lakeBed = {at: () => -1} as unknown as HeightField;
+  const frozenLake = (
+    frozen = 1,
+  ): {holes: IceHoles; frozen: {value: number}} => {
+    const water = {
+      frozen: {value: frozen},
+      colors: {
+        shallow: new THREE.Color(),
+        mid: new THREE.Color(),
+        deep: new THREE.Color(),
+      },
+    };
+    return {
+      holes: new IceHoles(new THREE.Scene(), lakeBed, water),
+      frozen: water.frozen,
+    };
+  };
+  /** The deck's tip, along it from the door. */
+  const TIP = 1.6 + PIER_SPOT_BACK;
+
+  it('bores a hole off the end of the deck before he fishes', () => {
+    const {holes} = frozenLake();
+    const r = rig([], holes);
+    r.step(240); // out along the planks
+    // Not at the fishing spot: at the very end, over the ice he is cutting.
+    expect(along(r.where())).toBeGreaterThan(TIP - 0.1);
+    expect(along(r.where())).toBeLessThan(TIP);
+    expect(holes.holes).toHaveLength(1);
+    const begun = holes.holes[0]!.progress;
+    expect(begun).toBeGreaterThan(0);
+    expect(begun).toBeLessThan(1);
+    // The auger takes DRILL_SECONDS; then he steps back to his spot.
+    r.step(60 * DRILL_SECONDS);
+    expect(holes.holes[0]!.progress).toBe(1);
+    r.step(60);
+    expect(along(r.where())).toBeCloseTo(1.6, 1);
+    expect(drift(r.where())).toBeLessThan(0.02);
+  });
+
+  it('fishes the hole and nothing else: no shifting down the planks', () => {
+    const {holes} = frozenLake();
+    const r = rig([], holes);
+    r.step(240 + 60 * DRILL_SECONDS + 60);
+    // Two whole pace holds (PIER_PACE_HOLD is 6s): in summer he would
+    // have walked half a metre down the deck and back by now.
+    for (let f = 0; f < 60 * 14; f += 30) {
+      r.step(30);
+      expect(along(r.where())).toBeCloseTo(1.6, 1);
+    }
+  });
+
+  it('fishes it with his line in it, float on the water', () => {
+    const {holes} = frozenLake();
+    const r = rig([], holes);
+    r.step(240 + 60 * DRILL_SECONDS + 60);
+    const [hole] = holes.holes;
+    const float = r.float();
+    expect(float.y).toBeCloseTo(WATER_LEVEL, 3);
+    expect(Math.hypot(float.x - hole!.x, float.z - hole!.z)).toBeLessThan(0.01);
+    // ...and draws it back up to its own length when he turns for home
+    // with the catch.
+    r.step(1, ACTION.idle);
+    r.step(2);
+    expect(r.float().y).toBeCloseTo(PIER.deckY + ROD_TIP_Y - SHORT_DROP, 3);
+  });
+
+  it('keeps the line out of the ice while he is still boring', () => {
+    const {holes} = frozenLake();
+    const r = rig([], holes);
+    r.step(240); // at the auger
+    expect(holes.holes[0]!.progress).toBeLessThan(1);
+    expect(r.float().y).toBeGreaterThan(WATER_LEVEL + 0.3);
+  });
+
+  it('lands no fish through ice he has not bored', () => {
+    const {holes} = frozenLake();
+    const r = rig([], holes);
+    r.step(240); // at the auger
+    // The batch edge — which in summer is a fish on the planks and turns
+    // him for the door — goes by, and he keeps drilling.
+    r.step(1, ACTION.idle);
+    r.step(60);
+    expect(along(r.where())).toBeGreaterThan(TIP - 0.1);
+  });
+
+  it('finds the hole already dug when nobody was watching', () => {
+    const {holes} = frozenLake();
+    // A view nowhere near the hut: he is off screen the whole time.
+    const r = rig([], holes, {minX: 0, maxX: 5, minZ: 0, maxZ: 5});
+    r.step(10);
+    expect(holes.holes.map(h => h.progress)).toEqual([1]);
+  });
+
+  it('goes back to the summer round when the ice goes', () => {
+    const {holes, frozen} = frozenLake();
+    const r = rig([], holes);
+    r.step(240 + 60 * DRILL_SECONDS + 60);
+    expect(holes.holes).toHaveLength(1);
+    frozen.value = 0;
+    r.step(1);
+    expect(holes.holes).toHaveLength(0); // the hole went with the ice
+    // ...and the pace holds are back.
+    r.step(60 * 8);
+    expect(along(r.where())).toBeLessThan(1.6 - 0.3);
   });
 });

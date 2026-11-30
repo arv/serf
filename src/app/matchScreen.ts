@@ -12,6 +12,7 @@ import {installMouseCapture} from '../input/mouseCapture';
 import type {NetInfo, StructuralUpdate} from '../protocol/messages';
 import {Arrows} from '../render/arrows';
 import {loadGlbAssets, setSeatFigures} from '../render/assets';
+import {Barrows} from '../render/barrows';
 import {BuildingSync} from '../render/buildingSync';
 import {Butterflies} from '../render/butterflies';
 import {loadCharacterAssets, serfSole} from '../render/characters';
@@ -22,15 +23,19 @@ import {batteryFramePacer} from '../render/framePacer';
 import {GhostPlacement} from '../render/ghost';
 import {GrassField} from '../render/grassField';
 import {HeightField} from '../render/heightField';
+import {IceHoles} from '../render/iceHoles';
 import {MarginMesh} from '../render/marginMesh';
 import {Mist} from '../render/mist';
+import {onCartModel} from '../render/models';
 import {RallyFlag} from '../render/rallyFlag';
 import {SelectedReach} from '../render/reachOutline';
 import {GameRenderer} from '../render/renderer';
 import {RoadDecal} from '../render/roadDecal';
 import {ScatterMesh} from '../render/scatterMesh';
 import {SceneSync} from '../render/sceneSync';
+import {Seasons} from '../render/seasons';
 import {SelectionFx} from '../render/selectionFx';
+import {Sleds} from '../render/sleds';
 import {TerrainMesh, spoilOf} from '../render/terrainMesh';
 import {WaterMesh} from '../render/waterMesh';
 import {tileCount} from '../shared/grid';
@@ -57,7 +62,10 @@ import {
   setDebugJobs,
   setFrameReading,
   setInvariantViolations,
+  outcome,
+  replayMode,
   setOutcome,
+  setOutcomeReveal,
   setSimTick,
   setPlayersMeta,
   setSelectedBuilding,
@@ -69,6 +77,7 @@ import {
   speed,
   setSpeed,
   fogEnabled,
+  simTick,
   placing,
   setMission,
   briefingOpen,
@@ -127,6 +136,14 @@ const GL_REASON_MAX = 160;
  * otherwise leak a worker for every match walked out of.
  */
 const QUIT_GRACE_MS = 2_000;
+/** The camera's run to the monument that ended a match, and how close it
+ * closes in: a three-tile plinth with its statue, and the ground round it
+ * that says whose village this is. */
+const MONUMENT_GLIDE_MS = 1_400;
+const MONUMENT_VIEW = 14;
+/** How long the outcome card stands back for it — the glide, and a few
+ * seconds of the thing itself. */
+const MONUMENT_HOLD_MS = 5_000;
 
 /**
  * A blank canvas, in the place of one that has been asked and refused.
@@ -508,6 +525,10 @@ export async function runMatch(
   renderer.scene.add(grass.mesh);
   const water = new WaterMesh(init.map);
   renderer.scene.add(water.mesh);
+  const seasons = new Seasons(renderer, water);
+  // Pushed before the fog's so that, the list running in reverse, it runs
+  // after: see Seasons#dispose for why the order matters.
+  teardown.push(() => seasons.dispose());
   // The scenery ring past the play square: the same map tiles, drawn
   // coarse — ranges keep ranging, forests keep rolling, the sea stays
   // open, under the same water plane and fog band.
@@ -534,6 +555,7 @@ export async function runMatch(
   renderer.scene.add(footprints.mesh);
 
   const buildingSync = new BuildingSync(renderer.scene, heights);
+  buildingSync.setMap(mirror.map);
   // Presentation cues flow render -> audio, injected like the fog: the
   // sync knows when and where, the audio layer knows whether and how loud.
   buildingSync.onCue = (cue, x, z) => playAt(cue, x, z);
@@ -548,6 +570,15 @@ export async function runMatch(
   buildingSync.update(init.buildings);
 
   const sync = new SceneSync(renderer.scene, init.reader, heights);
+  const sleds = new Sleds(renderer.scene, heights, sync);
+  teardown.push(() => sleds.dispose());
+  const barrows = new Barrows(renderer.scene, heights, sync);
+  teardown.push(() => barrows.dispose());
+  // The fishermen's holes in a frozen lake: where the ice is is the water
+  // mesh's to say, and the sync walks each man out to cut his.
+  const iceHoles = new IceHoles(renderer.scene, heights, water);
+  sync.setIceHoles(iceHoles);
+  teardown.push(() => iceHoles.dispose());
   sync.onCue = (cue, x, z, delaySec) => {
     playAt(cue, x, z, 1, delaySec);
     // The axe that files the sound also moves the tree. Riding the one
@@ -580,8 +611,10 @@ export async function runMatch(
   // that answer moves with the fog and with a rising site, not only with
   // the roster, so the frame loop reads it live (occluderBoxes).
   const feedWells = (): void => {
+    const piers = buildingSync.fisheryPiers();
     sync.setWells(buildingSync.wellCranks());
-    sync.setPiers(buildingSync.fisheryPiers());
+    sync.setPiers(piers);
+    iceHoles.setPiers(piers);
     sync.setFields(buildingSync.farmFields());
   };
   feedWells();
@@ -686,6 +719,11 @@ export async function runMatch(
     // straight back on the next frame. (The wardrobe has its own pair.)
     Object.assign(window as unknown as Record<string, unknown>, {
       __fog: fog,
+      __seasons: seasons,
+      __host: host,
+      __sleds: sleds,
+      __barrows: barrows,
+      __iceHoles: iceHoles,
       __sync: sync,
       __buildings: buildingSync,
       __xray: {
@@ -714,6 +752,9 @@ export async function runMatch(
   buildingSync.update(init.buildings);
   // Latest building roster, for the fog's sight sources.
   let roster = init.buildings;
+  // The carts' models load after the first roster is drawn: park them
+  // again as the real thing once they are here (models.ts onCartModel).
+  teardown.push(onCartModel(() => buildingSync.update(roster)));
 
   // Open on your own keep, not the map's middle. Solo they coincide, but a
   // multiplayer start sits on a ring — the first thing a player sees must
@@ -873,6 +914,38 @@ export async function runMatch(
   /** The tick the last structural frame carried: how far the match got,
    * which is the one thing a quit needs to know about it. */
   let lastTick = 0;
+
+  /**
+   * A monument decided the match: say so, and go and look at it.
+   *
+   * It ends the match with nothing else on the board changed — a beaten
+   * seat still has its castle and its army, and may never have laid eyes
+   * on the thing — so the bare outcome card explains nothing. The fog is
+   * already off for a decided match (the loop below), which is what makes
+   * the stone there to look at.
+   *
+   * A recording is told and not taken: playback's camera belongs to
+   * whoever is watching, and it has no outcome card to hold back.
+   *
+   * Above onStructural for the reason `reported` is: the frames replayed
+   * at registration can carry the game-over, and the timer below must be
+   * out of its dead zone by then.
+   */
+  let revealTimer: ReturnType<typeof setTimeout> | undefined;
+  teardown.push(() => clearTimeout(revealTimer));
+  function showMonument(winner: number, at: {x: number; y: number}): void {
+    pushToast(
+      winner === viewerId()
+        ? 'Your Monument is finished!'
+        : `${seatName(winner, playersMeta())} has finished a Monument!`,
+      at,
+    );
+    if (replayMode()) return;
+    renderer.rig.glideTo(at.x, at.y, MONUMENT_GLIDE_MS, MONUMENT_VIEW);
+    setOutcomeReveal(true);
+    clearTimeout(revealTimer);
+    revealTimer = setTimeout(() => setOutcomeReveal(false), MONUMENT_HOLD_MS);
+  }
 
   // Every structural frame the screen takes in — and the one place a throw
   // out of one can be caught.
@@ -1046,6 +1119,18 @@ export async function runMatch(
     }
     if (msg.jobs) setDebugJobs(msg.jobs);
     setInvariantViolations(msg.invariantViolations);
+    // A monument's ending is shown before the outcome lands. Armed after
+    // it, the end card the reveal holds back would mount for the one flush
+    // in between, which is long enough for the Hud's card effect to shut
+    // an open menu.
+    const monumentAt =
+      msg.outcome.state === MatchState.over ? msg.outcome.monument : undefined;
+    if (monumentAt) {
+      for (const e of msg.events) {
+        if (e.kind === GameEventKind.gameOver && e.winner !== null)
+          showMonument(e.winner, monumentAt);
+      }
+    }
     setOutcome(msg.outcome);
     // A decided match is a played match, and a played match is worth
     // recording somewhere the author can see it. Latched, so the frames
@@ -1163,7 +1248,20 @@ export async function runMatch(
         pushToast(
           label ? `Objective complete: ${label}` : 'Objective complete',
         );
+      } else if (
+        event.kind === GameEventKind.monumentRising &&
+        event.owner !== viewerId() &&
+        !spectating
+      ) {
+        // The raid horn again: one sound means "look up, something is
+        // coming", and this is the one thing coming that no wall stops.
+        // That one is rising is the whole of the news: whose it is and
+        // where it stands are what scouting is for, so the notice names
+        // nobody and points nowhere.
+        play('raidHorn');
+        pushToast('A rival is raising a Monument!');
       } else if (event.kind === GameEventKind.gameOver) {
+        // The monument that decided it, if one did, was shown above.
         play(event.winner === viewerId() ? 'victory' : 'defeat');
       }
     }
@@ -1275,6 +1373,7 @@ export async function runMatch(
       fog,
       buildings: () => mirror.buildings.values(),
       units: () => init.reader.latest,
+      season: () => seasons.chart,
       viewQuad: out => renderer.rig.viewQuad(out),
       jumpTo: (x, z) => renderer.rig.focusOn(x, z),
       glideTo: (x, z) => renderer.rig.glideTo(x, z),
@@ -1283,6 +1382,14 @@ export async function runMatch(
       orderArmed: () => controls.orderArmed(),
       order: (x, z, secondary, px, py, queue) =>
         controls.orderAtMapPoint(x, z, secondary, px, py, queue),
+    },
+    // The dial: the sun follows the scene's year, so it agrees with the
+    // snow; the lakes follow the sim's tick off the unit buffer, which is
+    // fresh every publish where the roster frames are not.
+    season: {
+      yearAt: () => seasons.yearAt,
+      valley: () => seasons.chart,
+      simTick: () => init.reader.tick,
     },
   });
   teardown.push(unmountHud);
@@ -1344,8 +1451,14 @@ export async function runMatch(
     // server has already stopped filtering what it sends us. The viewed
     // seat's death, since it is the view being drawn: watching the
     // Warlord's last stand in a replay, the valley opens when he falls.
+    //
+    // A decided match lifts it for everyone, on the same reasoning and
+    // from the same server rule (server/src/sync.ts seesAll): nothing is
+    // left to hide, and a seat beaten by a monument it never scouted is
+    // owed a look at the thing that beat it.
     const fallen = playersMeta()[viewerId()]?.alive === false;
-    const fogOn = fogEnabled() && !fallen;
+    const fogOn =
+      fogEnabled() && !fallen && outcome().state !== MatchState.over;
     // The building pass is the exception that has to be told: it re-reads
     // its fog rule only when a roster lands, and the worker ships one only
     // when the roster CHANGES (simWorker's structural gate) — never at all
@@ -1362,6 +1475,8 @@ export async function runMatch(
     fog.setOwner(viewerId());
     fog.setEnabled(fogOn);
     if (turned) buildingSync.update(roster);
+    seasons.update(simTick(), speed(), performance.now() / 1000);
+    buildingSync.cropFrame(seasons.chart.wheat, seasons.chart.shoots);
     fog.update(
       Math.min((now - fogLast) / 1000, 0.25),
       init.reader,
@@ -1401,6 +1516,8 @@ export async function runMatch(
       speed() === 0,
       bounds,
     );
+    // After the sync: it is what turned the augers this frame.
+    iceHoles.update();
     buildingSync.highlight(
       controls.hoverBuilding,
       selectedBuilding()?.id ?? -1,
@@ -1417,7 +1534,11 @@ export async function runMatch(
     damageAlerts.update(now);
     water.update(now);
     mist.update(now);
-    butterflies.update(now);
+    // Gone with the first flakes, back once the ground has let go.
+    butterflies.update(
+      now,
+      Math.max(seasons.chart.snow, seasons.chart.falling),
+    );
     // Trees the woodcutters are hitting. 0 while paused, like the
     // arrows: an axe frozen mid-swing leaves its tree frozen mid-shiver.
     scatter.update(speed() === 0 ? 0 : dt);
@@ -1432,6 +1553,10 @@ export async function runMatch(
     // air with the battle they belong to.
     arrows.update(speed() === 0 ? 0 : dt);
     // Everything above has had its say about this camera; draw it.
+    // After the units are posed: a sled or a barrow is drawn from where
+    // its man is, and bends him into the rope or over the handles.
+    sleds.update(performance.now() / 1000, speed(), seasons.chart.snow);
+    barrows.update(performance.now() / 1000, speed());
     renderer.render();
     const reading = meter.drawn(now);
     if (reading) setFrameReading(reading);

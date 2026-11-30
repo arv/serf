@@ -206,6 +206,8 @@ export function makeGroundTexture(mapSize: number): THREE.Texture {
  */
 export function groundMaterial(): THREE.MeshLambertMaterial {
   const material = new THREE.MeshLambertMaterial({vertexColors: true});
+  // The seasons snow what is marked as ground its own way (seasons.ts).
+  material.userData.ground = true;
   const uniforms = {
     uGrass: {value: grassDetail()},
     uSoil: {value: soilDetail()},

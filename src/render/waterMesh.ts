@@ -3,6 +3,43 @@ import {WATER_LEVEL, type MapView} from '../sim/map';
 import {water, waterDeep, waterShore} from './palette';
 
 /**
+ * The depth band the water is shaded over: below DEPTH_FLOOR it is all
+ * shallows, past DEPTH_FLOOR + DEPTH_SPAN all deeps (normalized over the
+ * lake beds' actual shelving range, see worldgen).
+ */
+const DEPTH_FLOOR = 0.06;
+const DEPTH_SPAN = 1.15;
+/**
+ * Where on the lake's way to frozen water of a given depth takes: the
+ * shallowest at ICE_SHALLOW, the deepest ICE_DEEP_LAG later. Every depth
+ * is hard by the time the lake is.
+ */
+const ICE_SHALLOW = 0.2;
+const ICE_DEEP_LAG = 0.5;
+
+/** A number as a GLSL float literal: `1` would be an int, and GLSL will
+ * not mix the two. */
+const glsl = (n: number): string => n.toFixed(4);
+
+/**
+ * How hard the ice is, 0 to 1, over water `depth` deep while the lake is
+ * `frozen` of the way to hard — the shader's own rule (iceAt below), for
+ * whatever has to agree with the ice on screen: the fisherman's hole is
+ * cut where this says there is ice to cut.
+ */
+export function iceOver(depth: number, frozen: number): number {
+  if (depth <= 0) return 0;
+  const d01 = THREE.MathUtils.clamp((depth - DEPTH_FLOOR) / DEPTH_SPAN, 0, 1);
+  // three's smoothstep takes the value first, (x, min, max) — the other
+  // way round from GLSL's smoothstep(edge0, edge1, x) in iceAt.
+  return THREE.MathUtils.smoothstep(
+    frozen,
+    ICE_SHALLOW + d01 * ICE_DEEP_LAG,
+    1,
+  );
+}
+
+/**
  * The water surface: one plane at the waterline, shaded against the terrain
  * beneath it. The bed heightfield rides along as a texture, so every pixel
  * knows how deep the water under it is — which is what makes it read as
@@ -20,6 +57,15 @@ export class WaterMesh {
   readonly mesh: THREE.Mesh;
   #time = {value: 0};
   #bed: THREE.DataTexture;
+  /** How far the lake has frozen over, 0 open water to 1 hard ice; the
+   * seasons write it. */
+  readonly frozen = {value: 0};
+  /** Shore, mid-water and deep tones; live, so the seasons can ice them. */
+  readonly colors = {
+    shallow: new THREE.Color(waterShore),
+    mid: new THREE.Color(water),
+    deep: new THREE.Color(waterDeep),
+  };
 
   constructor(map: MapView) {
     const size = map.size;
@@ -58,12 +104,13 @@ export class WaterMesh {
     });
     material.onBeforeCompile = shader => {
       shader.uniforms.uTime = this.#time;
+      shader.uniforms.uFrozen = this.frozen;
       shader.uniforms.uBed = {value: bed};
       shader.uniforms.uMapSize = {value: size};
       shader.uniforms.uWaterLevel = {value: WATER_LEVEL};
-      shader.uniforms.uShallow = {value: new THREE.Color(waterShore)};
-      shader.uniforms.uMid = {value: new THREE.Color(water)};
-      shader.uniforms.uDeep = {value: new THREE.Color(waterDeep)};
+      shader.uniforms.uShallow = {value: this.colors.shallow};
+      shader.uniforms.uMid = {value: this.colors.mid};
+      shader.uniforms.uDeep = {value: this.colors.deep};
 
       shader.vertexShader = shader.vertexShader
         .replace(
@@ -80,6 +127,7 @@ export class WaterMesh {
           '#include <common>',
           /* glsl */ `#include <common>
           uniform float uTime;
+          uniform float uFrozen;
           uniform sampler2D uBed;
           uniform float uMapSize;
           uniform float uWaterLevel;
@@ -112,6 +160,16 @@ export class WaterMesh {
           // dry up the horizon. Where the margin mesh stands above the
           // waterline it occludes this surface; where it dips, open water
           // shows.
+          // How hard the ice is over water of this depth. The shallows
+          // take first and the deeps last, so a lake closes from its banks
+          // inward and opens from its middle out — and no depth of it is
+          // whole until uFrozen is, which the seasons hold at 1 for exactly
+          // as long as the sim lets a man walk on it.
+          float iceAt(float d01) {
+            return smoothstep(
+              ${glsl(ICE_SHALLOW)} + d01 * ${glsl(ICE_DEEP_LAG)}, 1.0, uFrozen);
+          }
+
           float bedAt(vec2 w) {
             vec2 ov = max(max(-w, w - uMapSize), vec2(0.0));
             return mix(bedHeight(w), -1.6, smoothstep(0.0, 5.0, length(ov)));
@@ -153,7 +211,8 @@ export class WaterMesh {
             if (depth <= 0.0) discard;
             // Normalized over the bed's actual shelving range (see the
             // lake beds in worldgen), so the whole gradient gets used.
-            float d01 = clamp((depth - 0.06) / 1.15, 0.0, 1.0);
+            float d01 = clamp(
+              (depth - ${glsl(DEPTH_FLOOR)}) / ${glsl(DEPTH_SPAN)}, 0.0, 1.0);
 
             // Shallows glow, deeps go dark and saturated.
             vec3 col = mix(uShallow, uMid, smoothstep(0.0, 0.3, d01));
@@ -163,11 +222,34 @@ export class WaterMesh {
             float r = ripple(p, uTime);
             col *= 1.0 + (r - 0.5) * 0.18;
 
+            float alpha = mix(0.24, 0.88, d01);
+            float iced = iceAt(d01);
+            if (iced > 0.0) {
+              // Glass with weather on it: a pale sheet, wind-packed drifts
+              // of snow lying across it, and cracks that show dark.
+              vec3 ice = mix(uMid, uShallow, 0.3 + 0.3 * vnoise(p * 0.9));
+              float seam = abs(vnoise(p * 1.7 + 13.0) - 0.5);
+              float fault = abs(vnoise(p * 0.55 + 71.0) - 0.5);
+              float crack = max(
+                1.0 - smoothstep(0.0, 0.03, seam),
+                (1.0 - smoothstep(0.0, 0.016, fault)) * 0.8);
+              // Ice that is still taking, or already going, is the ice to
+              // stay off: it reads darker and its cracks stand wide.
+              float thin = iced * (1.0 - iced) * 4.0;
+              ice = mix(ice, uDeep * 0.75, crack * (0.4 + 0.5 * thin));
+              ice = mix(ice, uDeep, thin * 0.35);
+              float drift = smoothstep(0.5, 0.72,
+                vnoise(p * 0.3 + 5.0) * 0.6 + vnoise(p * 1.1) * 0.4);
+              ice = mix(ice, vec3(0.9, 0.93, 0.97), drift * 0.8 * iced);
+              col = mix(col, ice, iced);
+              alpha = mix(alpha, 0.97, iced);
+            }
+
             diffuseColor.rgb = col;
             // No surf line: a bright rim traced around every lake reads as
             // an outline, not as water. The shore dissolves instead —
             // nearly clear where it laps the bank, opaque over the deeps.
-            diffuseColor.a = mix(0.24, 0.88, d01);
+            diffuseColor.a = alpha;
           }`,
         )
         .replace(
@@ -176,13 +258,15 @@ export class WaterMesh {
           {
             vec2 p = vWorldPos.xz;
             float depth = uWaterLevel - bedAt(p);
-            float d01 = clamp((depth - 0.06) / 1.15, 0.0, 1.0);
+            float d01 = clamp(
+              (depth - ${glsl(DEPTH_FLOOR)}) / ${glsl(DEPTH_SPAN)}, 0.0, 1.0);
             // Shimmer: a faster, finer field clipped near its peaks, so
             // only the crests catch the light. Fades out in the shallows,
             // where the bed shows through instead.
             float g = vnoise(p * 5.2 + vec2(uTime * 0.15, -uTime * 0.11));
             float shimmer = smoothstep(0.82, 0.99, g) * smoothstep(0.12, 0.45, d01);
-            totalEmissiveRadiance += vec3(0.62, 0.82, 0.86) * shimmer * 0.035;
+            totalEmissiveRadiance +=
+              vec3(0.62, 0.82, 0.86) * shimmer * 0.035 * (1.0 - iceAt(d01));
           }`,
         );
     };

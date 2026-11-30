@@ -1,9 +1,10 @@
 /**
  * The signpost's look, as pieces of CSS: the start screen's boards
- * (signpost/style.ts) are built from them, and so are the HUD's wood cards
- * (Hud.tsx) — the dialogs that stop a match wear the sign it started from.
+ * (signpost/style.ts) are built from them, the field guide's pages
+ * (areas/docs/styles.ts) borrow them, and so do the dialogs
+ * (dialogStyle.ts) — a match's cards speak in the sign it started from.
  * One place for the palette, the outlined lettering and the chunky buttons,
- * so a retune of either screen reaches the other.
+ * so a retune of one screen reaches the others.
  *
  * Everything here is a string to interpolate into a style sheet: token and
  * variant blocks are declarations for a rule the caller writes, and

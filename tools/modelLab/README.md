@@ -143,6 +143,9 @@ finger's width off the haft draws like a fist holding it: the shaft's aim
 against the man's own forward and right, each handslot's perpendicular miss
 from the shaft's line, how far the hanging line is off plumb, and which way
 the guide face points. Every constant in `fishingPoleProp` was read off it.
+So is where the line falls (`lineFootAhead`, `lineFootRight`), which is
+where `iceHoles.ts` cuts the fisherman's hole — read it on the default
+`?clip=fish`: the walk carries the rod a hand's width further right.
 
 What it was written to catch was a rod lying across the man's chest. The aim
 had been set by a pitch about the hand SOCKET's x, on the assumption that
@@ -408,3 +411,20 @@ node tools/modelLab/reroofFishery.mjs
 It runs once, on the model as Blender left it, and refuses a roof it has
 already re-laid. The script is in the tree because the alternative is an
 unreviewable diff in a `.bin`.
+
+## The carts, in Blender
+
+The sled and the wheelbarrow are not pack models: `sled.py` and
+`wheelbarrow.py` build them with Blender's Python module (`pip install
+bpy`, Python 3.11) and write `public/models/sled/sled.glb` and
+`public/models/wheelbarrow/wheelbarrow.glb`. `--render <out>.png` also
+draws design views to judge the shape by; the barrow's is one four-view
+sheet, with two stand-in loads in the tray that are not exported.
+
+```sh
+python tools/modelLab/wheelbarrow.py --render /tmp/wheelbarrow.png
+```
+
+The measures at the top of `wheelbarrow.py` (axle, grips, tray floor,
+berths) are the ones `src/render/barrows.ts` pushes it by; move one and move
+the other.

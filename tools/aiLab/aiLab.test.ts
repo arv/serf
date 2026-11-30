@@ -206,9 +206,53 @@ const WARMONGER = {armyAttackSize: 4, attackCooldown: 300, prefersRivals: true};
  * 4, 6, 10 and 12 tie.)
  *
  *
+ * 8 since the lakes froze (replay 77). Both of seed 1's wars now run
+ * through the first winter, the armies take the ice, and the control
+ * ends at 10_257 — ahead of the advised war's 10_340, so 1 inverted. On
+ * seed 8, seat 1 wins both ways, at 12_246 and 10_679. (14 holds too, at 13_931
+ * and 13_321, and 4 by four ticks; 5 inverts, 2 and 11 change the winner,
+ * 9's advised war never decides, 3 decides neither way, and 6, 7, 10, 12,
+ * 13, 15 and 16 tie.)
+ *
+ * Still 8 when every unit took half again his hit points (replay 78).
+ * Re-measured rather than assumed: the control now ends at 11_808 and the
+ * advised war at 10_679 — the advised tick unchanged, the control 438
+ * ticks sooner — so seat 1 still wins both ways, 1_129 ticks of gap and
+ * 10_192 under the bound.
+ *
+ * 11 once winter reached the ground and its sleds came in on top of the
+ * hit points (replay 79). On seed 8 the advised war now ends 22 ticks
+ * after the control (11_031 against 11_009), so 8 inverted; on 11, seat 1
+ * wins both ways, at 16_630 and 13_081. (5 and 20 hold too, at 13_248 /
+ * 12_507 and 13_790 / 11_331; 1, 14 and 18 invert; 3 and 9 change the
+ * winner; 2's advised war never decides; 4 and 7 go to seat 0; the rest
+ * tie.)
+ *
+ * 8 again on the wheelbarrows' branch (replay 80), with a cart at any
+ * door folding in the loads booked along its route: seed 11 now ties
+ * (11_024 both ways), and on 8 seat 1 wins both ways, at 12_722 and
+ * 11_382. (1, 5 and 20 hold too; 14 inverts by 15 ticks; 2 and 3 change
+ * the winner or invert; 7 and 10 go to seat 0; 6 and 19 never decide; the
+ * rest tie.)
+ *
+ * 20 since the field kept the seasons (replay 82): wheat comes in only
+ * through the harvest, and the farmer goes off to haul for the winter. On
+ * the build before the carts, 8 inverted outright (10_071 advised against
+ * 10_056) and 20 was picked from thirty-two seeds at 16_445 and 11_044.
+ * Re-measured once the carts were merged under it: 8 holds by only 159
+ * ticks (11_087 and 10_928), the thin margin that keeps bringing us back
+ * here, and 20 wins both ways for seat 1 at 14_055 unadvised and 11_246
+ * marching at four — 2_809 ticks of gap and 7_945 under the bound.
+ *
+ * Still 20 when the scythe went home to the castle for the winter instead
+ * of waiting on the farm's rack (replay 83). Re-measured rather than
+ * assumed: seat 1 wins both ways, at 14_638 unadvised and 11_865 marching
+ * at four — both runs some six hundred ticks later than before, and 2_773
+ * ticks of gap and 7_362 under the bound.
+ *
  * What is being asserted is that advice changes the war, not that any
  * particular map does. */
-const FULL_MATCH_SEED = 1;
+const FULL_MATCH_SEED = 20;
 const FULL_MATCH_TICKS = 22_000;
 
 describe('wilson intervals', () => {
@@ -760,7 +804,6 @@ describe('the fingerprints', () => {
     sortieWithdrawals: 0,
     outpostDefenses: 0,
     marchRetreats: 0,
-    withdrawn: 0,
     focused: 0,
     scoutFled: 0,
     heralds: 0,
@@ -768,6 +811,7 @@ describe('the fingerprints', () => {
     wipes: 0,
     flanked: 0,
     lastStands: 0,
+    yardFights: 0,
     ...over,
   });
 

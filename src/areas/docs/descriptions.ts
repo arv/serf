@@ -76,9 +76,9 @@ export const BUILDING_DESC: Record<BuildingTypeId, string> = {
   [BuildingTypeId.well]:
     'A shaft and a windlass, with nobody posted to it. Whoever needs water comes and draws it.',
   [BuildingTypeId.wheatFarm]:
-    'Water in, standing rice out. The mill and the sake brewery both draw on it, so one farm rarely stays enough.',
+    'Water in, standing rice out, but only at harvest: the field is sown in the fall, sleeps under the snow and comes up green with the thaw. The summer brings in the whole year’s rice, so the winter lives on what went into the castle, and the farmer goes off to haul until the thaw. The mill and the sake brewery both draw on it, so one farm rarely stays enough.',
   [BuildingTypeId.mill]:
-    'Pounds rice into white rice, and keeps no resident. It is slower than the farm feeding it by design, so one mill serves two.',
+    'Pounds rice into white rice, and keeps no resident. Through the harvest it is slower than the farm feeding it, so the summer’s surplus goes to the castle and the mill eats it down through the winter, when no farm cuts anything.',
   [BuildingTypeId.bakery]: `White Rice and water in, ${BAKED} rice balls out. The far end of the rice chain, and the best food rate in the game once the chain stands.`,
   [BuildingTypeId.fishery]:
     'One hut, one hand, and a pier that has to touch water. Nothing goes in, and the food comes out slowly.',
@@ -127,7 +127,8 @@ export const UNIT_DESC: Record<UnitTypeId, string> = {
 
 export const GOOD_DESC: Record<GoodId, string> = {
   [GoodId.water]: 'Drawn at the well. Rice, sake and the farm all start here.',
-  [GoodId.wheat]: 'The crop. It grinds into white rice and it brews into sake.',
+  [GoodId.wheat]:
+    'The crop, cut only at harvest: what the winter grinds and brews is what the summer put by. It grinds into white rice and it brews into sake.',
   [GoodId.wood]:
     'Timber from the woodcutter. The first cost of nearly every roof, and the whole of a yumi.',
   [GoodId.stone]: 'Quarried rock. Walls, towers, millstones and roads.',
@@ -152,10 +153,14 @@ export const GOOD_DESC: Record<GoodId, string> = {
   [GoodId.pickaxe]:
     'The digging tool, for the quarry and every mine. Wood and stone, never iron, so losing every pick can never lock the mines shut for good.',
   [GoodId.scythe]:
-    'The farmer’s tool. One per farm, handed back if the post is ever dismissed.',
+    'The farmer’s tool. One per farm, handed back if the post is ever dismissed. It spends the winter in the castle while the field lies fallow, and goes back out with the thaw.',
   [GoodId.hammer]:
-    'The builder’s tool, loaned rather than owned. Every site borrows one and returns it at the topping-out, so hammers cap how many roofs rise at once.',
+    'The builder’s tool, loaned rather than owned. Every site borrows one and returns it at the topping-out, or when it is paused, so hammers cap how many roofs rise at once.',
   [GoodId.cauldron]: 'The tool of the bento kitchen and the sake brewery both.',
   [GoodId.rod]:
     'The fisher’s rod. Wood only, so the shore stays reachable for a village with no ore.',
+  [GoodId.sled]:
+    'Winter’s cart, kept at the castle. While the snow lies a peasant who takes one hauls four of a good in a single walk; without one he carries one in his arms. Put away for the thaw. Wood only.',
+  [GoodId.wheelbarrow]:
+    'The cart for the rest of the year, kept at the castle beside the sleds. From the thaw’s end to the first hard frost a peasant who takes one hauls two of a good in a single walk. Useless in the snow and in the thaw. One wood.',
 };

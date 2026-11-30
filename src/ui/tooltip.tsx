@@ -446,9 +446,13 @@ const GOOD_DESC: Record<GoodId, string> = {
   [GoodId.axe]: 'Staffs the woodcutter.',
   [GoodId.pickaxe]: 'Staffs the quarry and every mine. No iron.',
   [GoodId.scythe]: 'Staffs the paddy field.',
-  [GoodId.hammer]: 'Borrowed by a building site, returned when it finishes.',
+  [GoodId.hammer]:
+    'Borrowed by a building site, returned when it finishes or is paused.',
   [GoodId.cauldron]: 'Staffs the bento kitchen and the sake brewery.',
   [GoodId.rod]: 'Staffs the fishery.',
+  [GoodId.sled]: 'Lets a peasant haul four at a time in winter.',
+  [GoodId.wheelbarrow]:
+    'Lets a peasant haul two at a time outside winter and the thaw.',
 };
 
 export function GoodTip(props: {good: GoodId}) {
@@ -479,9 +483,11 @@ function recipeText(recipe: Recipe): string {
   const secs = Math.round(recipe.durationTicks / TICKS_PER_SECOND);
   const outputs = goodsList(recipe.outputs);
   const inputs = goodsList(recipe.inputs);
+  // A crop's pace is the harvest's, and the harvest is not the year.
+  const when = recipe.crop ? ', through the harvest only' : '';
   return inputs.length > 0
-    ? `Turns ${inputs} into ${outputs} every ${secs}s.`
-    : `Produces ${outputs} every ${secs}s.`;
+    ? `Turns ${inputs} into ${outputs} every ${secs}s${when}.`
+    : `Produces ${outputs} every ${secs}s${when}.`;
 }
 
 const BUILDING_FLAVOR: Partial<Record<BuildingTypeId, string>> = {
