@@ -143,6 +143,9 @@ finger's width off the haft draws like a fist holding it: the shaft's aim
 against the man's own forward and right, each handslot's perpendicular miss
 from the shaft's line, how far the hanging line is off plumb, and which way
 the guide face points. Every constant in `fishingPoleProp` was read off it.
+So is where the line falls (`lineFootAhead`, `lineFootRight`), which is
+where `iceHoles.ts` cuts the fisherman's hole — read it on the default
+`?clip=fish`: the walk carries the rod a hand's width further right.
 
 What it was written to catch was a rod lying across the man's chest. The aim
 had been set by a pitch about the hand SOCKET's x, on the assumption that

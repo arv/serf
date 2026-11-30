@@ -1708,8 +1708,10 @@ export class SceneSync {
         if (visual.char.grip) updateGrip(visual.char, dt);
         // And the fisherman's line falls plumb from wherever this frame's
         // pose left the rod tip — it is the one part of a held prop that
-        // does not belong to the hand.
-        if (visual.char.rodLine) updateRodLine(visual.char);
+        // does not belong to the hand. Fishing a hole, it goes down into
+        // it, float on the water: the hole is cut where it falls.
+        if (visual.char.rodLine)
+          updateRodLine(visual.char, fishing && hole ? WATER_LEVEL : undefined);
         // The 'loop' event only covers cycles after the first wrap, so a
         // percussive clip (re)started this frame would play its whole
         // first cycle mute — for Pickaxing that is two silent swings and

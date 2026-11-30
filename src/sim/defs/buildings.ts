@@ -752,17 +752,17 @@ export const BUILDING_DEFS: Record<BuildingTypeId, BuildingDef> = {
       {
         recipe: {
           kind: RecipeKindNs.convert,
-          inputs: {[GoodId.wood]: 2},
+          inputs: {[GoodId.wood]: 3},
           outputs: {[GoodId.sled]: 1},
           durationTicks: 6 * S,
         },
       },
       // And the summer's cart after it, for the same reason: half a sled's
-      // load (BARROW_LOAD), so half its wood and a quicker job.
+      // load (BARROW_LOAD), so a wood less and a quicker job.
       {
         recipe: {
           kind: RecipeKindNs.convert,
-          inputs: {[GoodId.wood]: 1},
+          inputs: {[GoodId.wood]: 2},
           outputs: {[GoodId.wheelbarrow]: 1},
           durationTicks: 4 * S,
         },
@@ -1157,9 +1157,10 @@ export function rationOf(
  * Whether this post wants its hand at `tick`. Every post does, always, but
  * a field in its winter: fallow under the snow there is nothing to cut,
  * sow or watch, so the farmer goes back to the serf pool for it (systems/
- * staffing.ts) and the post calls him back with the thaw. The spring is
- * his walk home: back on the post before the field is ripe, rather than
- * recruited at the first sheaf against every haul on the board.
+ * staffing.ts), his scythe to the castle, and the post calls both back
+ * with the thaw. The spring is their walk home: back on the post before
+ * the field is ripe, rather than recruited at the first sheaf against
+ * every haul on the board.
  */
 export function postInSeason(def: BuildingDef, tick: number): boolean {
   return (
