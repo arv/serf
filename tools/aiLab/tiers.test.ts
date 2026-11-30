@@ -142,7 +142,29 @@ import {sweepTiers, wilson, type DuelSweep} from './tiers.ts';
  * 1000 5/7, 12/15 against a bar of 8, and neither loses a valley in any
  * pairing. 150, 164 and 1063 hold at 5/7, 5/8 and 5/8; eleven more pass
  * with two duels to spare or fewer; 101, 108, 115, 143, 178, 1003, 1014
- * and 1035 fail. */
+ * and 1035 fail.
+ *
+ * Still 122 and 1000 when the scythe went home to the castle for the
+ * winter instead of waiting on the farm's rack (replay 83). The twelve-seed
+ * sweeps were run on both trees first all the same, five playbooks:
+ *
+ *                 range 101           range 1000
+ *   main     h-v-n  66/115 (57.4%)    63/118 (53.4%)
+ *            h-v-e 113/116 (97.4%)   115/119 (96.6%)   none lost
+ *   castle   h-v-n  62/116 (53.4%)    59/117 (50.4%)
+ *            h-v-e 112/116 (96.6%)   112/116 (96.6%)   none lost
+ *
+ * Hard-v-normal is no result by its interval on both trees and both
+ * ranges, as it was; pooled it reads 129/233 (55.4%) on main and 121/233
+ * (51.9%) here, eight duels apart where one standard deviation of the
+ * difference is about eleven. Normal-v-easy reads 91.0/92.9% on main and
+ * 91.2/93.0% here.
+ *
+ * Under this file's own parameters the pair reads hard-v-normal 5/8 and
+ * 4/7 on BOTH trees, 9/15 against a bar of 8, and loses no valley in any
+ * pairing. That is not the 7/8 and 5/7 above: main already read 9/15 when
+ * this change was measured, so the margin had gone before it, and one
+ * duel to spare is the thin margin that keeps bringing us back here. */
 const SEEDS = [122, 1000] as const;
 /** Well past a decided duel at this size; the sweeps use 60k, and the
  * extra 20k buys suite time and nothing else. */
