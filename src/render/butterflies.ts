@@ -11,6 +11,10 @@ import {makeButterflySprite} from './spriteTextures';
 const MAX_COUNT = 36;
 /** One butterfly per this many candidate meadow tiles. */
 const TILES_PER_BUTTERFLY = 160;
+/** How much snow, falling or lying (0..1), has seen the last of them off.
+ * Short of all of it: they are gone well before the valley is white, and
+ * back only once it is half green again. */
+const GONE_BY_SNOW = 0.5;
 
 const dummy = new THREE.Object3D();
 const tint = new THREE.Color();
@@ -69,13 +73,17 @@ export function butterflyQuad(): THREE.PlaneGeometry {
  * wanders a small looping path around a hash-picked flowery anchor,
  * bobbing and flapping (the flap is a scale squeeze on a flat painted
  * quad — at this size the eye reads it as wings). No sim contact, no
- * per-frame allocation, and a few dozen matrix writes per frame.
+ * per-frame allocation, and a few dozen matrix writes per frame. Summer
+ * only: they leave one by one as the snow comes, and are back the same way
+ * after the thaw.
  */
 export class Butterflies {
   readonly mesh: THREE.InstancedMesh;
   #heights: HeightField;
   /** Per-instance anchor x/z and phase seed. */
   #anchors: Float32Array;
+  /** All there are; the snow keeps some of them in. */
+  #count: number;
 
   constructor(map: MapView, heights: HeightField) {
     this.#heights = heights;
@@ -96,10 +104,19 @@ export class Butterflies {
       MAX_COUNT,
       Math.floor((candidates.length * 10) / TILES_PER_BUTTERFLY),
     );
+    const picked: number[] = [];
+    for (let k = 0; k < count; k++)
+      picked.push(
+        candidates[Math.floor((k / Math.max(count, 1)) * candidates.length)]!,
+      );
+    // The snow sends them off from the end of the list (see update). Picked
+    // in tile order, that would be a sweep down the map; shuffled, the ones
+    // still out are scattered over the whole valley.
+    picked.sort((a, b) => hash2(a, 484) - hash2(b, 484));
+    this.#count = count;
     this.#anchors = new Float32Array(count * 3);
     for (let k = 0; k < count; k++) {
-      const i =
-        candidates[Math.floor((k / Math.max(count, 1)) * candidates.length)]!;
+      const i = picked[k]!;
       this.#anchors[k * 3] = tileX(i, size) + 0.5;
       this.#anchors[k * 3 + 1] = tileY(i, size) + 0.5;
       this.#anchors[k * 3 + 2] = hash2(i, 482) * 100;
@@ -112,7 +129,6 @@ export class Butterflies {
       side: THREE.DoubleSide,
     });
     this.mesh = new THREE.InstancedMesh(geometry, material, Math.max(count, 1));
-    this.mesh.count = count;
     this.mesh.frustumCulled = false; // three dozen quads; culling costs more than drawing
     this.mesh.castShadow = false;
     this.mesh.receiveShadow = false;
@@ -126,9 +142,14 @@ export class Butterflies {
     this.update(0);
   }
 
-  /** Move everyone along their loops; call once per rendered frame. */
-  update(nowMs: number): void {
-    const n = this.mesh.count;
+  /** Move everyone along their loops; call once per rendered frame. `snow`
+   * is how much there is, falling or lying, 0..1 (Seasons#chart); the
+   * editor has no seasons and keeps the summer. */
+  update(nowMs: number, snow = 0): void {
+    const out = 1 - Math.min(snow / GONE_BY_SNOW, 1);
+    // Only the ones still out are drawn, and moved.
+    const n = Math.ceil(this.#count * out);
+    this.mesh.count = n;
     for (let k = 0; k < n; k++) {
       const ax = this.#anchors[k * 3]!;
       const az = this.#anchors[k * 3 + 1]!;
