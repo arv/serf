@@ -363,8 +363,19 @@ export class Seasons {
    * them, as sRGB hex. One object, rewritten in place.
    *
    * And what the farms need of it: how far the gold wheat and the green
-   * crop inside it stand, 0 cut to 1 full (see #crop). */
-  readonly chart = {snow: 0, unknown: background, water, wheat: 1, shoots: 1};
+   * crop inside it stand, 0 cut to 1 full (see #crop).
+   *
+   * And how much snow is in the air, 0 to 1: it comes before any lies and
+   * stops before the ground lets go, and the butterflies leave with the
+   * first of the two and come back after the last. */
+  readonly chart = {
+    snow: 0,
+    falling: 0,
+    unknown: background,
+    water,
+    wheat: 1,
+    shoots: 1,
+  };
 
   /** How far the crop stands at `tick` (cropAt). A pinned season has no
    * year to read it off, so it stands as that season's middle would. */
@@ -465,6 +476,7 @@ export class Seasons {
     // frozen as its ground is white.
     this.#water.frozen.value = n === 1 ? u.uSnow.value : this.#frozen(shown);
     this.chart.snow = u.uSnow.value;
+    this.chart.falling = air.uFalling.value;
     const crop = this.#crop(shown);
     this.chart.wheat = crop.wheat;
     this.chart.shoots = crop.shoots;
