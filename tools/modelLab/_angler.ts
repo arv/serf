@@ -245,6 +245,11 @@ function measure(made_: {group: THREE.Group}): Record<string, number | string> {
     return v.addScaledVector(shaft, -v.dot(shaft)).length();
   };
   const drop = at('fishing_rod_hook').sub(tip);
+  // Where the line falls, from his feet in his own frame — what iceHoles'
+  // LINE_AHEAD / LINE_RIGHT cut the hole at. His true right, which is NOT
+  // `right` above: facing +z a man's right hand is on -x.
+  const foot = at('fishing_rod_hook').sub(made_.group.position);
+  const lineFootRight = -foot.x * fwd.z + foot.z * fwd.x;
   const rod = made_.group.getObjectByName('fishing_rod')!;
   // ROD_GUIDES itself, not a copy of its numbers: a second literal here
   // would let the lab go on reporting the old roll after a recalibration
@@ -260,6 +265,8 @@ function measure(made_: {group: THREE.Group}): Record<string, number | string> {
     fistRmiss: round(missBy('handslotr')),
     fistLmiss: round(missBy('handslotl')),
     lineOffPlumbDeg: deg(Math.atan2(Math.hypot(drop.x, drop.z), -drop.y)),
+    lineFootAhead: round(foot.dot(fwd)),
+    lineFootRight: round(lineFootRight),
     guideFace: guides.y > 0 ? 'up' : 'down',
   };
 }
