@@ -20,6 +20,13 @@
  * directly.
  */
 /**
+ * 84: carts cost more at the Smith — a sled three wood (was two), a
+ * wheelbarrow two (was one). Every cart forged takes a wood more off the
+ * shelf, so every village that orders one builds, hires and hauls on
+ * different ticks after it, and old logs stop playing.
+ *
+ * 83's note follows.
+ *
  * 83: the scythe spends the winter in the castle. A farmer sent off for
  * the fallow leaves it on the farm's shelf like any dismissed man's tool
  * (unbindWorker in systems/production.ts) rather than on its rack, and
@@ -1519,4 +1526,4 @@
  * runaway-search cap (sim/path.ts, #93) and `unbindWorker` resetting the
  * freed hand to idle (#94).
  */
-export const REPLAY_VERSION = 83;
+export const REPLAY_VERSION = 84;

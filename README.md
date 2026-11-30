@@ -86,11 +86,11 @@ pnpm dev
   the paving with the trails, so a road is no faster than open ground. In
   exchange a serf can haul by sled: up to four of one good from one door
   to another in a single walk, so winter is when a village moves what
-  summer let it gather. Sleds are forged at the Smith from two wood (a
+  summer let it gather. Sleds are forged at the Smith from three wood (a
   village starts with none, and the Smith makes them only when ordered;
   the AI keeps three). They are parked by the castle; a serf fetches one
   for a haul and brings it back. The rest of the year has wheelbarrows:
-  one wood at the Smith, two of a good to a walk, kept, fetched and
+  two wood at the Smith, two of a good to a walk, kept, fetched and
   brought back the same way, from the end of the thaw to the first hard
   frost. In the thaw neither runs, and every load is its own walk. The
   lakes and the river freeze hard enough to walk on for most of it, and a
@@ -519,7 +519,10 @@ a brain has already composed, so a tier scales whatever mood the seat is in
 rather than pinning it. Easy musters late, refuses an even fight, raids
 nobody, arms everyone with spears, thinks on a half-speed clock and is
 slower still to notice the situation has turned; hard grows wider, marches
-sooner and comes looking for you early.
+sooner and comes looking for you early — and when it gets there it fights
+your soldiers before it burns your storehouse, where the lower tiers walk
+straight at the wall and keep swinging at it while your garrison cuts them
+down.
 
 It buys none of that with a handout. Every seat opens with the same larder
 at every setting, and the fog model is untouched: a tier scales how long a
