@@ -69,14 +69,47 @@ export type DifficultyId = Enum<typeof DifficultyIdNs>;
  * reason.
  *
  * So `hard` buys what its knobs can honestly buy and stops. Against
- * `easy` that is total (see below). Against `normal` it is 59.6%
- * [54.5, 64.5] over 369 duels — a real edge with genuine losses in it,
- * uneven across the deck (the Warlord clears 75%, the Steward is not
- * established as ahead at all), and one neither the intel and stance
- * levers nor micro measurably widened —
- * and the way to more is not a bigger number here. It is either a
- * capability `normal` lacks (reading the rival's arms and training the
- * counter, say) or the resource handout this table exists to avoid.
+ * `normal` that was 59.6% [54.5, 64.5] over 369 duels on the build that
+ * measured it — a real edge with genuine losses in it, uneven across the
+ * deck, and one neither the intel and stance levers nor micro measurably
+ * widened — and the way to more was never going to be a bigger number
+ * here. It was either a capability `normal` lacks or the resource handout
+ * this table exists to avoid.
+ *
+ * ## The capability that paid, and the one that had been costing
+ *
+ * By the build that found them the edge had gone altogether: 248/461,
+ * 53.8% [49.2, 58.3] against `normal` over both 24-seed ranges and five
+ * playbooks — no result — with hard losing 31 valleys outright to 45
+ * swept. Played out tick by tick, the lost valleys had one shape: whoever
+ * marched first lost its army in the other seat's yard, and the defender
+ * walked out after the survivors and took the castle. Hard marches sooner,
+ * so it paid that more often. The cause was the march itself, an assault
+ * on the storehouse that swings at the wall while the garrison cuts it
+ * down; `clearsYard` marches the way a player does instead (see the
+ * field). And the micro flag turned out to carry a verb that had been
+ * costing hard all along, measured apart from its twin for the first time
+ * (see `micro`).
+ *
+ * Both together, same sweeps: 313/463, 67.6% [63.2, 71.7], every
+ * playbook's interval clear of 50, 91 valleys swept to 15 lost — 88 duels
+ * changed hands toward hard and 23 away. Each half was measured against
+ * the other's absence. Dropping the withdrawal alone reads 286/461, 62.0%
+ * [57.5, 66.4] (paired 31 to 11 and 34 to 16, both ranges). Adding the
+ * yard on top of that reads the 67.6% (paired 32 to 8 on range 101 and 13
+ * to 10 on range 1000): established pooled, 45 to 18, and on the first
+ * range, a lean in the same direction and not a result on the second. The
+ * largest per-playbook move is the Warlord's, 51.0% without the yard and
+ * 61.5% with it, but 96 duels a cell cannot rank five playbooks
+ * (tools/aiLab/README.md), so that is a direction, not a finding.
+ *
+ * Nothing was given back further down: hard against easy reads 467/474,
+ * 98.5% [97.0, 99.3], zero valleys lost in 240 pairs, and normal against
+ * easy, which neither change touches, 422/454, 93.0% [90.2, 95.0].
+ *
+ * Neither is a handout or a look through the fog. The march uses the
+ * attack-move order and the seat's own eyes on the yard; the other change
+ * is a seat no longer doing something that hurt it.
  *
  * ## What `easy` is for, and why it lost its home guard
  *
@@ -175,23 +208,16 @@ export interface Difficulty {
    */
   minSighting: number;
   /**
-   * Whether the seat micros its soldiers: focus fire, and pulling the
-   * wounded out of the line (warBehaviorIdEnum `focusFire`,
-   * `withdrawWounded`).
+   * Whether the seat micros its archers: focus fire on the enemy nearest
+   * to dying that enough bows can already reach (warBehaviorIdEnum
+   * `focusFire`).
    *
-   * A capability rather than a magnitude, and the only one in this table —
-   * everything else here scales something every tier already does. It sits
-   * outside the header's "hard may only sharpen" rule for the same reason
-   * the war behaviours sit outside a playbook: micro is brain competence,
-   * not a lord's character. No playbook expresses an opinion about pulling
-   * a bleeding man out of a fight, so granting it to `hard` flattens
-   * nobody — where granting `hard` a sortie the Abbot refuses would.
-   *
-   * Worth more here than in most games of this shape, because damage is
-   * flat: `strikeUnit` reads the attacker's printed damage, never its
-   * remaining health, and nothing heals. So a soldier pulled out at a
-   * sliver was contributing his full output right up to the moment he
-   * would have died, and he is still worth that in the next fight.
+   * A capability rather than a magnitude. It sits outside the header's
+   * "hard may only sharpen" rule for the same reason the war behaviours sit
+   * outside a playbook: micro is brain competence, not a lord's character.
+   * No playbook expresses an opinion about which man its archers shoot, so
+   * granting it to `hard` flattens nobody — where granting `hard` a sortie
+   * the Abbot refuses would.
    *
    * Measured, and the first version was NEGATIVE: focusing the whole
    * squad, melee included, scored 57.7% against `normal` where no micro
@@ -199,18 +225,29 @@ export interface Difficulty {
    * swinging at the man in front of him, told to attack somebody else,
    * leaves that fight to walk; the verb bought a hole in the line and
    * spent the damage it meant to concentrate. Restricted to archers
-   * choosing among what they can already hit, it reads 59.6%
+   * choosing among what they can already hit, it read 59.6%
    * [54.5, 64.5]: no longer a cost, and indistinguishable from leaving it
-   * off. Against `easy` the lost-valley count went from two in 192 pairs
-   * to zero — but that is two events, and the win rate on the same
-   * pairing moved by one duel in 384, so it is not evidence of a gain and
-   * is not offered as one.
+   * off.
    *
-   * So this is kept for legibility, under the rule warBehaviorIdEnum
-   * states for its own verbs: a payoff that is drama rather than win rate
-   * still owes proof that it does not COST a rate. The first cut failed
-   * that; this one pays it. The two verbs have only ever been measured
-   * together — `setWarBehaviors` is the seam for telling them apart.
+   * It had a second half, and the second half was the cost. Pulling a man
+   * below a third of his health a step out of the line (`withdrawWounded`,
+   * id 8, now retired) rode the same flag, and the two had only ever been
+   * measured together. Measured apart, on the build that brought in
+   * `clearsYard`, `hard` against `normal` read 269/459, 58.6% [54.0, 63.0]
+   * with the pull and 306/465, 65.8% [61.4, 70.0] without it — both 24-seed
+   * ranges, up on both (paired, 36 duels to 13 and 26 to 12). The case for
+   * it was that damage is flat and nothing heals, so a man saved at a
+   * sliver is worth his whole output in the next fight. The trouble was
+   * the step: seven tiles leaves him inside the six-to-eight-tile acquire
+   * radius of whoever he was fighting, so he went idle, re-acquired and
+   * walked straight back in to be pulled again — twenty to fifty pulls a
+   * match on the timelines that found it. It spent his swings and saved
+   * nobody, and it is gone.
+   *
+   * Focus fire was measured alone for the first time once it had the flag
+   * to itself: switching it off changes 13 of 480 duels on the same
+   * sweeps, 10 of them against hard. It still costs nothing, which is what
+   * keeps it.
    */
   micro: boolean;
   /**
@@ -241,6 +278,19 @@ export interface Difficulty {
    * lower tiers are meant to walk under it.
    */
   flanksTowers: boolean;
+  /**
+   * Whether the seat clears a castle's yard before it burns the storehouse
+   * (warBehaviorIdEnum `clearYard`): the march attack-moves to the
+   * doorstep the garrison stands on, fights whoever holds that ground, and
+   * turns on the storehouse only once nobody does.
+   *
+   * A capability like `micro` and `flanksTowers`, outside the header's
+   * rule for the same reason — no playbook has an opinion about swinging
+   * at a wall while the garrison cuts you down — and `hard` alone. It is
+   * the one capability in this table that measured as an edge rather than
+   * as legibility: see the header.
+   */
+  clearsYard: boolean;
   /**
    * Percent of the stance engine's clocks (AI_STANCE.evalPeriod and
    * `dwell`) — how often a seat re-reads which mood it should be in, and
@@ -469,6 +519,7 @@ export const DIFFICULTIES: Record<DifficultyId, Difficulty> = {
     micro: false,
     remembersWipes: false,
     flanksTowers: false,
+    clearsYard: false,
     // A muster this village cannot reach: fourteen soldiers on a thirty-bed
     // cap that also has to staff every post. So an easy seat never leaves
     // its opening for the stance that goes and takes a castle — it defends,
@@ -524,6 +575,7 @@ export const DIFFICULTIES: Record<DifficultyId, Difficulty> = {
     micro: false,
     remembersWipes: true,
     flanksTowers: false,
+    clearsYard: false,
     spearsOnly: false,
     decisionIntervalPct: 100,
     serfTarget: 0,
@@ -562,6 +614,7 @@ export const DIFFICULTIES: Record<DifficultyId, Difficulty> = {
     micro: true,
     remembersWipes: true,
     flanksTowers: true,
+    clearsYard: true,
     foundAfterArmy: null,
     spearsOnly: false,
     decisionIntervalPct: 100,

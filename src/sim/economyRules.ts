@@ -11,7 +11,6 @@ import {
 import {
   BUILDING_DEFS,
   TOOL_GOODS,
-  TOOL_OF,
   convertRecipeOf,
   gatherOrigin,
   gatherRecipeOf,
@@ -25,6 +24,7 @@ import * as EconomyRuleIdNs from './economyRuleIdEnum.ts';
 import type {Building, EntityId, Owner} from './entities.ts';
 import {countResourceNear, canWorkResourceNear} from './map.ts';
 import {findSpot, nearestClaimableResource} from './siting.ts';
+import {postToolWanted} from './systems/production.ts';
 import {isUnitUnlocked} from './techHelpers.ts';
 import {cargoOf} from './units.ts';
 import type {World} from './world.ts';
@@ -779,14 +779,8 @@ const keepTheToolsComing: EconomyRule = {
         }
         continue;
       }
-      if (b.state !== BuildingState.built || b.paused) continue;
-      const tool = TOOL_OF[b.type];
-      if (tool === undefined) continue;
-      const worker =
-        b.workerId !== undefined ? ctx.world.units.get(b.workerId) : undefined;
-      if (worker && !worker.dead) continue;
-      if ((b.inputs[tool] ?? 0) + (b.inbound[tool] ?? 0) > 0) continue;
-      wanted.add(tool);
+      const tool = postToolWanted(ctx.world, b);
+      if (tool !== undefined) wanted.add(tool);
     }
     if (wanted.size === 0) return null;
 

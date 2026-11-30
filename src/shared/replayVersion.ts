@@ -20,13 +20,34 @@
  * directly.
  */
 /**
- * 83: a halted post holds no tool on its rack (emptyHaltedPosts in
+ * 85: a halted post holds no tool on its rack (releaseIdlePosts in
  * systems/staffing.ts). One halted while still waiting for its hand kept
  * the tool already delivered to it for as long as it stood halted; now
- * the staffing sweep puts it on the shelf, evacuation carries it to the
- * castle, and starting the post again calls for one like any open post.
- * The halted post's tool is hauled and handed to other posts on new
- * ticks, so a log that halted such a post stops playing.
+ * the staffing sweep puts it on the shelf as it does a sleeping field's
+ * scythe, evacuation carries it to the castle, and starting the post again
+ * asks for one like any open post (postToolWanted). The halted post's tool
+ * is hauled and handed to other posts on new ticks, so a log that halted
+ * such a post stops playing.
+ *
+ * 84's note follows.
+ *
+ * 84: carts cost more at the Smith — a sled three wood (was two), a
+ * wheelbarrow two (was one). Every cart forged takes a wood more off the
+ * shelf, so every village that orders one builds, hires and hauls on
+ * different ticks after it, and old logs stop playing.
+ *
+ * 83's note follows.
+ *
+ * 83: the scythe spends the winter in the castle. A farmer sent off for
+ * the fallow leaves it on the farm's shelf like any dismissed man's tool
+ * (unbindWorker in systems/production.ts) rather than on its rack, and
+ * evacuation carries it home; a scythe that reaches a fallow field's rack
+ * any other way is shelved for the castle too (releaseIdlePosts in
+ * systems/staffing.ts). The field asks for it back only with the thaw
+ * (postToolWanted), and neither the Smith's auto nor the AI's tool order
+ * counts a sleeping field as a post wanting one. Every winter's hauls
+ * re-time, and a farm burned or halted in the winter no longer loses or
+ * keeps its scythe, so old logs stop playing.
  *
  * 82's note follows.
  *
@@ -1516,4 +1537,4 @@
  * runaway-search cap (sim/path.ts, #93) and `unbindWorker` resetting the
  * freed hand to idle (#94).
  */
-export const REPLAY_VERSION = 83;
+export const REPLAY_VERSION = 85;
