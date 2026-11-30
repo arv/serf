@@ -21,7 +21,6 @@ import {
 } from '../sim/defs/balance.ts';
 import {
   OUTPUT_CAP,
-  TOOL_OF,
   buildingDef,
   convertRecipeOf,
   gatherOrigin,
@@ -43,6 +42,7 @@ import {centerOf, type Building, type Owner} from '../sim/entities.ts';
 import * as HaulPhase from '../sim/haulPhaseEnum.ts';
 import {countResourceNear, countWorkableResourceNear} from '../sim/map.ts';
 import {builderHasWork} from '../sim/systems/construction.ts';
+import {postToolWanted} from '../sim/systems/production.ts';
 import * as TileResource from '../sim/tileResourceEnum.ts';
 import {cargoOf, type Unit} from '../sim/units.ts';
 import * as UnitTaskKind from '../sim/unitTaskKindEnum.ts';
@@ -563,16 +563,8 @@ export function snapPlayers(world: World): PlayerSnap[] {
     const housing = buildingDef(b.type).housing;
     if (housing) beds.set(b.owner, (beds.get(b.owner) ?? 0) + housing);
     // An open post whose tool is neither on its rack nor on the road.
-    const tool = TOOL_OF[b.type];
-    if (
-      tool &&
-      !b.paused &&
-      (b.inputs[tool] ?? 0) + (b.inbound[tool] ?? 0) === 0
-    ) {
-      const worker =
-        b.workerId !== undefined ? world.units.get(b.workerId) : undefined;
-      if (!worker || worker.dead) wantTool(b.owner, tool);
-    }
+    const tool = postToolWanted(world, b);
+    if (tool !== undefined) wantTool(b.owner, tool);
   }
   // ...and one over the units for the rest of the heads. Bandits own no
   // seat, so their raiders never land in the map.

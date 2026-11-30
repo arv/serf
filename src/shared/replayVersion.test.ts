@@ -871,8 +871,21 @@ import {REPLAY_VERSION} from './replayVersion';
 // can end on a different tile, a few ticks later (replayVersion.ts).
 // 82 for the field's year: the wheat farm cuts only in the harvest, at a
 // pace that keeps the year's total, and its farmer leaves for the winter.
-const EXPECTED_VERSION = 82;
-const EXPECTED_HASH = '8cbf55ddc7215f4ad026893b2ccc1666';
+// 83 for the scythe wintering in the castle rather than on the farm's
+// rack, and the field asking for it back only with the thaw.
+// 84 for dearer carts: a sled takes three wood at the Smith, a barrow two.
+// Still 84 after the march learned to clear the yard (systems/ai.ts
+// `clearYard`, Difficulty.clearsYard): a hard seat attack-moves to a
+// castle's doorstep and turns on the storehouse only once anybody holding
+// the yard is gone. Brain and tier-table work, which playback never runs —
+// the logged orders re-run as they were given. Both files are under
+// src/sim, so the hash moved anyway.
+// Still 84 after `withdrawWounded` was retired (systems/ai.ts,
+// warBehaviorIdEnum 8): a hard seat no longer steps its wounded out of the
+// line. Brain work again, which playback never runs. Still 84 for the
+// measurements written into defs/difficulty.ts beside it: words only.
+const EXPECTED_VERSION = 84;
+const EXPECTED_HASH = 'de6f8a1467674804b7f778ad3a317d65';
 
 /**
  * Everything a replay's playback depends on, as raw source:
