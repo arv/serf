@@ -27,10 +27,11 @@ import {
   convertRecipeOf,
   outputGoodsOf,
   rationOf,
+  type BuildingDef,
 } from '../defs/buildings.ts';
 import * as BuildingTypeId from '../defs/buildingTypeIdEnum.ts';
 import * as GoodId from '../defs/goodIdEnum.ts';
-import {GOODS, goodEntries, goodKeys} from '../defs/goods.ts';
+import {GOODS, goodEntries, goodKeys, type GoodAmounts} from '../defs/goods.ts';
 import * as ModifierKey from '../defs/modifierKeyEnum.ts';
 import * as TechId from '../defs/techIdEnum.ts';
 import {effectiveSpeed} from '../defs/units.ts';
@@ -347,27 +348,12 @@ function walkDemands(
   const def = buildingDef(b.type);
 
   if (b.state === BuildingState.site) {
-    if (!b.siteNeeds || b.paused) return;
-    for (const good of GOODS) {
-      const want = (b.siteNeeds[good] ?? 0) - (b.inbound[good] ?? 0);
-      if (want <= 0) continue;
-      hold(good, DemandKind.site);
-      if (!suspended(world, b, good)) demands.push(demandOf(b, good, want, 1));
-    }
-    // The post's tool is pre-ordered while the walls rise (priority 2 —
-    // the planks matter more), so the axe usually lands with the last
-    // load and the builder walks straight onto the post. Never a gate
-    // on construction itself: a site missing its tool still tops out,
-    // it just opens unstaffed.
-    const siteTool = TOOL_OF[b.type];
-    if (siteTool !== undefined) {
-      const want = 1 - (b.inputs[siteTool] ?? 0) - (b.inbound[siteTool] ?? 0);
-      if (want > 0) {
-        hold(siteTool, DemandKind.tool);
-        if (!suspended(world, b, siteTool))
-          demands.push(demandOf(b, siteTool, want, 2));
-      }
-    }
+    if (b.siteNeeds && !b.paused)
+      walkSiteDemands(world, b, b.siteNeeds, demands);
+    // Nothing a site is paid with or makes lands on its shelf, but the
+    // tool off a halted site's rack does (releaseIdlePosts, staffing.ts),
+    // and it rides home from there like a halted post's.
+    walkEvacuation(world, b, def, demands, storehouseOf);
     return;
   }
 
@@ -527,43 +513,81 @@ function walkDemands(
     }
   }
 
-  // Producers evacuate their outputs to the storehouse — modeled as a
-  // demand *by the storehouse*, pinned to the supplier. Priority 3 for
-  // all but silver, which rides at 2 (EVAC_PRIORITY): a hire is paid
-  // from the castle's shelf, not the mine's.
-  if (!def.storage) {
-    // Every good the building can ever emit — a smith switched off
-    // bowmaking still ships its leftover bows. Plus any tool on the
-    // shelf that production would never name: the hammer a topped-out
-    // site returned, the axe a dismissed woodcutter left behind. Those
-    // ride home from ANY building, recipe or not — a finished house is
-    // no producer, but the hammer that raised it still wants hauling.
-    const evac = new Set<GoodId>(
-      def.recipe || def.recipeOptions ? outputGoodsOf(def) : [],
-    );
-    for (const tool of TOOL_GOODS) {
-      if ((b.stock[tool] ?? 0) > 0) evac.add(tool);
+  walkEvacuation(world, b, def, demands, storehouseOf);
+}
+
+/** A site's bill (priority 1), and the tool its post will want. */
+function walkSiteDemands(
+  world: World,
+  b: Building,
+  siteNeeds: GoodAmounts,
+  demands: DemandFull[],
+): void {
+  for (const good of GOODS) {
+    const want = (siteNeeds[good] ?? 0) - (b.inbound[good] ?? 0);
+    if (want <= 0) continue;
+    hold(good, DemandKind.site);
+    if (!suspended(world, b, good)) demands.push(demandOf(b, good, want, 1));
+  }
+  // The post's tool is pre-ordered while the walls rise (priority 2 —
+  // the planks matter more), so the axe usually lands with the last
+  // load and the builder walks straight onto the post. Never a gate
+  // on construction itself: a site missing its tool still tops out,
+  // it just opens unstaffed.
+  const siteTool = TOOL_OF[b.type];
+  if (siteTool !== undefined) {
+    const want = 1 - (b.inputs[siteTool] ?? 0) - (b.inbound[siteTool] ?? 0);
+    if (want > 0) {
+      hold(siteTool, DemandKind.tool);
+      if (!suspended(world, b, siteTool))
+        demands.push(demandOf(b, siteTool, want, 2));
     }
-    // A salvage pile ships everything it holds — the whole point of the
-    // wreck is that its goods go home on someone's shoulders (or into a
-    // nearby site, which pulls from it as a supply directly).
-    if (b.type === BuildingTypeId.salvage) {
-      for (const good of goodKeys(b.stock)) {
-        if ((b.stock[good] ?? 0) > 0) evac.add(good);
-      }
+  }
+}
+
+/**
+ * Offer what this building has to send home. Producers evacuate their
+ * outputs to the storehouse — modeled as a demand *by the storehouse*,
+ * pinned to the supplier. Priority 3 for all but silver, which rides at 2
+ * (EVAC_PRIORITY): a hire is paid from the castle's shelf, not the mine's.
+ */
+function walkEvacuation(
+  world: World,
+  b: Building,
+  def: BuildingDef,
+  demands: DemandFull[],
+  storehouseOf: (owner: Owner) => Building | undefined,
+): void {
+  if (def.storage) return;
+  // Every good the building can ever emit — a smith switched off
+  // bowmaking still ships its leftover bows. Plus any tool on the
+  // shelf that production would never name: the hammer a topped-out
+  // site returned, the axe a dismissed woodcutter left behind. Those
+  // ride home from ANY building, recipe or not — a finished house is
+  // no producer, but the hammer that raised it still wants hauling.
+  const evac = new Set<GoodId>(
+    def.recipe || def.recipeOptions ? outputGoodsOf(def) : [],
+  );
+  for (const tool of TOOL_GOODS) {
+    if ((b.stock[tool] ?? 0) > 0) evac.add(tool);
+  }
+  // A salvage pile ships everything it holds — the whole point of the
+  // wreck is that its goods go home on someone's shoulders (or into a
+  // nearby site, which pulls from it as a supply directly).
+  if (b.type === BuildingTypeId.salvage) {
+    for (const good of goodKeys(b.stock)) {
+      if ((b.stock[good] ?? 0) > 0) evac.add(good);
     }
-    for (const good of evac) {
-      const surplus = availableOut(b, good);
-      if (surplus <= 0) continue;
-      // Held with no storehouse to take it too: the surplus is still
-      // waiting, and the castle that comes up next should find it first.
-      hold(good, DemandKind.evac);
-      const storehouse = storehouseOf(b.owner);
-      if (storehouse && storehouse.id !== b.id) {
-        demands.push(
-          demandOf(storehouse, good, surplus, EVAC_PRIORITY[good], b),
-        );
-      }
+  }
+  for (const good of evac) {
+    const surplus = availableOut(b, good);
+    if (surplus <= 0) continue;
+    // Held with no storehouse to take it too: the surplus is still
+    // waiting, and the castle that comes up next should find it first.
+    hold(good, DemandKind.evac);
+    const storehouse = storehouseOf(b.owner);
+    if (storehouse && storehouse.id !== b.id) {
+      demands.push(demandOf(storehouse, good, surplus, EVAC_PRIORITY[good], b));
     }
   }
 }
@@ -620,13 +644,10 @@ function nearestSupply(
   let best: Building | undefined;
   let bestDist = Infinity;
   for (const b of world.buildings.values()) {
-    if (
-      b.dead ||
-      b.id === sink.id ||
-      b.state !== BuildingState.built ||
-      b.owner !== sink.owner
-    )
-      continue;
+    // Sites too: a halted one's shelf holds the tool off its rack
+    // (releaseIdlePosts, staffing.ts), free to the nearest open post as a
+    // halted post's is. Nothing else ever lands on a site's shelf.
+    if (b.dead || b.id === sink.id || b.owner !== sink.owner) continue;
     if (availableOut(b, good) <= 0) continue;
     const bc = centerOf(b);
     const dist = Math.abs(bc.x - c.x) + Math.abs(bc.y - c.y);
@@ -1855,7 +1876,8 @@ function deliver(world: World, to: Building, good: GoodId): void {
     if ((to.siteNeeds[good] ?? 0) === 0 && TOOL_OF[to.type] === good) {
       // The post's pre-ordered tool: not a construction material — it
       // waits in the rack for the builder-turned-worker (construction
-      // completion / staffing consume it from there).
+      // completion / staffing consume it from there). On a halted site it
+      // goes on to the shelf and home (releaseIdlePosts, staffing.ts).
       to.inputs[good] = (to.inputs[good] ?? 0) + 1;
       return;
     }

@@ -95,10 +95,24 @@ export function staffingSystem(world: World): void {
  *   again or sold. Here and not in the pause order, because a tool already
  *   in a hauler's hands when the halt lands is still set down on the rack.
  *   Starting the post again asks for one like any open post.
+ *
+ * A halted site gives its post's tool up too. Its rack holds the tool it
+ * pre-ordered for the builder who tops it out (walkDemands), and a halted
+ * frame neither rises nor calls for a builder, so that axe waited for
+ * nobody. A site's shelf is a shelf like a post's: evacuation and the
+ * supply search read it (logistics.ts), and starting the site again orders
+ * the tool through the site's own demand. The borrowed hammer beside it is
+ * not touched: it is a loan the frame keeps until it is topped out or lost
+ * (constructionSystem, deliver).
  */
 function releaseIdlePosts(world: World): void {
   for (const b of world.buildings.values()) {
-    if (b.dead || b.state !== BuildingState.built) continue;
+    if (b.dead) continue;
+    if (b.state === BuildingState.site) {
+      if (b.paused) shelveRackedTool(b);
+      continue;
+    }
+    if (b.state !== BuildingState.built) continue;
     const def = buildingDef(b.type);
     const winter = !postInSeason(def, world.tick);
     if (winter || b.paused) shelveRackedTool(b);

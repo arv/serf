@@ -886,8 +886,11 @@ import {REPLAY_VERSION} from './replayVersion';
 // measurements written into defs/difficulty.ts beside it: words only.
 // 85 for a halted post's rack: the tool waiting on an unmanned post goes to
 // the shelf and home when the post is halted (replayVersion.ts).
-const EXPECTED_VERSION = 85;
-const EXPECTED_HASH = 'a3a703cc4451c939a24a9c5af2d65523';
+// 86 for a halted site's rack: the post tool a site pre-ordered goes the
+// same way, and a site's shelf is read by evacuation, supply and the
+// Smith's census.
+const EXPECTED_VERSION = 86;
+const EXPECTED_HASH = 'efc5b058f170ba8637227aec9f7de8d5';
 
 /**
  * Everything a replay's playback depends on, as raw source:
